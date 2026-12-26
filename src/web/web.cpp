@@ -18,6 +18,7 @@
 #include "../homeassistant/homeassistant.h"
 #include "../homeassistant/ha_parse.h"
 #include "../screens/screens.h"
+#include "../update/updater.h"
 #include "web_pages.h"
 #include <WebServer.h>
 #include <Update.h>
@@ -103,11 +104,17 @@ void setupWebServer() {
  server.on("/api/screen/next", HTTP_GET, handleNextScreen);
  server.on("/api/dragonball/demo", HTTP_GET, handleDragonBallDemo);
  server.on("/api/reboot", HTTP_GET, handleReboot);
+ server.on("/api/update", HTTP_GET, handleUpdateStatus);
+ server.on("/api/update/check", HTTP_POST, []() {
+ if (rejectForeign()) return;
+ updateCheckNow();
+ server.send(200, "application/json", "{\"success\":true}");
+ });
 
  // OTA Firmware Update handlers
  server.on("/update", HTTP_POST, []() {
  if (!otaAllowed) {
-   server.send(403, "text/plain", "Forbidden: send the X-SmallOLED: 1 header");
+   server.send(403, "text/plain", updateState() == UPDATE_INSTALLING ? "An update is being installed already" : "Forbidden: send the X-SmallOLED: 1 header");
    return;
  }
  if (Update.hasError()) {
@@ -126,7 +133,8 @@ void setupWebServer() {
  ESP.restart();
  }, []() {
  HTTPUpload& upload = server.upload();
- if (upload.status == UPLOAD_FILE_START) otaAllowed = fromOwnPage();
+ // Not while the device is writing an update of its own to the same place
+ if (upload.status == UPLOAD_FILE_START) otaAllowed = fromOwnPage() && updateState() != UPDATE_INSTALLING;
  if (!otaAllowed) return;
  if (upload.status == UPLOAD_FILE_START) {
  Serial.printf("Update: %s\n", upload.filename.c_str());
@@ -387,11 +395,30 @@ void handleDragonBallDemo() {
              "{\"success\":true,\"acts\":" + String(dragonBallDemoActs()) + "}");
 }
 
+// GET /api/update - what the device knows about updates on GitHub
+void handleUpdateStatus() {
+ // Indexed by UpdateState
+ static const char* const STATES[] = {"idle", "checking", "current", "available", "installing", "failed"};
+ JsonDocument doc;
+ doc["version"] = FIRMWARE_VERSION;
+ doc["state"] = STATES[updateState()];
+ doc["latest"] = updateLatest();
+ doc["error"] = updateError();
+ doc["progress"] = updateProgress();
+ doc["auto"] = settings.updateAuto;
+ doc["skipped"] = updateSkipped();
+ if (updateCheckedAt()) doc["checkedSeconds"] = (millis() - updateCheckedAt()) / 1000;
+ String json;
+ serializeJson(doc, json);
+ server.send(200, "application/json", json);
+}
+
 // GET /api/reboot - soft restart (non-destructive, unlike /reset which wipes config)
 void handleReboot() {
  server.sendHeader("Access-Control-Allow-Origin", "*");
  server.send(200, "application/json", "{\"success\":true,\"message\":\"Rebooting\"}");
  delay(500);
+ updateConfirm();
  ESP.restart();
 }
 
@@ -653,6 +680,9 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "SEL_BUTTONSTYLES_0")) { out = settings.buttonStyles ? "" : "selected"; return true; }
   if (!strcmp(n, "SEL_BUTTONSTYLES_1")) { out = settings.buttonStyles ? "selected" : ""; return true; }
   if (!strcmp(n, "V_SCREENHOLD")) { out = String(settings.screenHold); return true; }
+  if (!strcmp(n, "CHK_UPDATEAUTO")) { out = settings.updateAuto ? "checked" : ""; return true; }
+  if (!strcmp(n, "UPDATE_BASE")) { out = UPDATE_BASE_URL; return true; }
+  if (!strcmp(n, "UPDATE_FILE")) { out = updateFileName(); return true; }
   if (!strcmp(n, "CHK_NIGHTENABLED")) { out = settings.nightEnabled ? "checked" : ""; return true; }
   if (!strcmp(n, "V_NIGHTSTART")) { out = clockValue(settings.nightStart); return true; }
   if (!strcmp(n, "V_NIGHTEND")) { out = clockValue(settings.nightEnd); return true; }
@@ -1259,6 +1289,7 @@ void handleSave() {
  haSettingsChanged();
  }
  if (server.hasArg("haUrl")) {  // the checkboxes below are on the same page
+ settings.updateAuto = server.hasArg("updateAuto");
  settings.printerAuto = server.hasArg("printerAuto");
  settings.mediaAuto = server.hasArg("mediaAuto");
  settings.marioScreens = server.hasArg("marioScreens");
@@ -1368,6 +1399,7 @@ void handleSave() {
  if (networkChanged) {
  delay(1000); // Give time for response to be sent
  Serial.println("Network settings changed, restarting...");
+ updateConfirm();
  ESP.restart();
  }
 }
@@ -1389,6 +1421,7 @@ void handleReset() {
  // Erase WiFi credentials
  wifiManager.resetSettings();
 
+ updateConfirm();
  ESP.restart();
 }
 
@@ -1487,6 +1520,7 @@ void handleExportConfig() {
  json += "\"haPrinterEntity\":\"" + String(settings.ha.printerEntity) + "\",";
  json += "\"haMediaEntity\":\"" + String(settings.ha.mediaEntity) + "\",";
  json += "\"haLightEntities\":\"" + String(settings.ha.lightEntities) + "\",";
+ json += "\"updateAuto\":" + String(settings.updateAuto ? "true" : "false") + ",";
  json += "\"printerAuto\":" + String(settings.printerAuto ? "true" : "false") + ",";
  json += "\"mediaAuto\":" + String(settings.mediaAuto ? "true" : "false") + ",";
  json += "\"marioScreens\":" + String(settings.marioScreens ? "true" : "false") + ",";
@@ -1728,6 +1762,7 @@ void handleImportConfig() {
  settings.ha = ha;
  haSettingsChanged();
  }
+ settings.updateAuto = doc["updateAuto"] | settings.updateAuto;
  settings.printerAuto = doc["printerAuto"] | settings.printerAuto;
  settings.mediaAuto = doc["mediaAuto"] | settings.mediaAuto;
  settings.marioScreens = doc["marioScreens"] | settings.marioScreens;

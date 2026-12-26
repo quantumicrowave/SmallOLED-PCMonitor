@@ -356,6 +356,7 @@ void loadSettings() {
   settings.marioScreens = preferences.getBool("marioScreens", true);
   settings.buttonStyles = preferences.getBool("buttonStyles", false);
   settings.screenHold = preferences.getUShort("screenHold", 120);
+  settings.updateAuto = preferences.getBool("updAuto", true);
   if (preferences.isKey("nightOn")) {
     settings.nightEnabled = preferences.getBool("nightOn", false);
     settings.nightStart = preferences.getUShort("nightStart", 23 * 60);
@@ -537,6 +538,7 @@ void saveSettings() {
   preferences.putBool("marioScreens", settings.marioScreens);
   preferences.putBool("buttonStyles", settings.buttonStyles);
   preferences.putUShort("screenHold", settings.screenHold);
+  preferences.putBool("updAuto", settings.updateAuto);
   preferences.putBool("nightOn", settings.nightEnabled);
   preferences.putUShort("nightStart", settings.nightStart);
   preferences.putUShort("nightEnd", settings.nightEnd);

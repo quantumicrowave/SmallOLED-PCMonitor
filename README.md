@@ -54,6 +54,12 @@ actions:
 
 If `smalloled.local` does not resolve in Home Assistant, use the device's IP address.
 
+## Updates
+
+The device looks for a new version in the `firmware` branch of this repository every six hours and installs it between 4 and 5 in the morning. This can be switched off on the Maintenance page, which also has an Install button for doing it right away. The download uses verified HTTPS. A new version has to run for a minute on your network before it is kept; otherwise the device goes back to the previous one and does not try that version again.
+
+To publish a version, raise `FIRMWARE_VERSION` in `src/config/config.h`, commit, and run `python publish.py`. It builds every variant and pushes them to the `firmware` branch. In a fork, change `UPDATE_BASE_URL` in `src/update/updater.h` first.
+
 ## HTTP API
 
 | Endpoint | Action |
@@ -63,6 +69,7 @@ If `smalloled.local` does not resolve in Home Assistant, use the device's IP add
 | `/api/clock/style?id=<id>` | Switch the clock |
 | `/api/display/on`, `/api/display/off` | Display power |
 | `/api/display/brightness?value=0-100` | Brightness |
+| `/api/update` | Installed and newest version, and the state of the last check |
 | `/api/status` | State as JSON, including `screen`, `sleepHours` (night mode is on now), `sleeping` (off because the lights are) and the connection state of each group |
 
 All are GET requests without a login, for use on your own network. Clock style ids are those of the original plus `30` room, `31` 3D printer and `32` now playing.

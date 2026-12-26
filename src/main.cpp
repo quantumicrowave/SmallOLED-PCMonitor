@@ -97,11 +97,13 @@ int getOptimalRefreshRate();
 #include "display/display.h"
 #include "clocks/clocks.h"
 #include "clocks/clock_globals.h"
+#include "clocks/screen_draw.h"
 #include "network/network.h"
 #include "web/web.h"
 #include "weather/weather.h"
 #include "homeassistant/homeassistant.h"
 #include "screens/screens.h"
+#include "update/updater.h"
 
 
 // ========== Helper Functions ==========
@@ -221,6 +223,15 @@ void pollTouchTaps() {
 static bool isAnimatedClockStyle(uint8_t style) {
   return isValidClockStyle(style) && style != 1 && style != 2 &&
          (style != HA_STYLE_ID || settings.marioScreens);
+}
+
+static void displayUpdateScreen() {
+  display.setTextColor(DISPLAY_WHITE);
+  char line[24];
+  snprintf(line, sizeof(line), "Updating to %s", updateLatest());
+  centredText(SCREEN_WIDTH / 2, 16, line);
+  drawBar(4, 30, SCREEN_WIDTH - 8, 9, updateProgress() / 100.0f);
+  centredText(SCREEN_WIDTH / 2, 46, "Do not unplug");
 }
 
 // Returns optimal refresh rate in Hz for the selected clock
@@ -453,8 +464,13 @@ void loop() {
   // Handle web server requests
   server.handleClient();
 
-  weatherLoop();
-  haLoop();
+  updateLoop();
+  // The download needs the memory more than the screens need fresh data
+  bool updating = updateState() == UPDATE_INSTALLING;
+  if (!updating) {
+    weatherLoop();
+    haLoop();
+  }
   screensLoop();
 
 #if TOUCH_BUTTON_ENABLED
@@ -534,7 +550,8 @@ void loop() {
       struct tm now_tm;
       if (peekLocalTime(&now_tm)) syncDisplayedTime(&now_tm);
     }
-    switch (style) {
+    if (updating) displayUpdateScreen();
+    else switch (style) {
     case 0:
       displayClockWithMario();
       break;
@@ -594,7 +611,7 @@ void loop() {
       displayStandardClock();
       break;
     }
-    clockWasShown = true;
+    clockWasShown = !updating;
 
     display.display();
 

@@ -52,5 +52,6 @@ void handleSetScreen();
 void handleNextScreen();
 void handleDragonBallDemo();
 void handleReboot();
+void handleUpdateStatus();
 
 #endif // WEB_H

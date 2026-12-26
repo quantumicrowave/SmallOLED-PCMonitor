@@ -13,7 +13,7 @@
 #include "../homeassistant/ha_config.h"
 
 // ========== Version ==========
-#define FIRMWARE_VERSION "2.0.1"
+#define FIRMWARE_VERSION "2.1.0"
 
 // ========== Settings Structure ========== 
 struct Settings {
@@ -34,6 +34,8 @@ struct Settings {
   uint8_t refreshRateHz;    // Manual refresh rate (1-60 Hz)
   bool boostAnimationRefresh;  // Enable 40 Hz boost during animations
   uint8_t displayBrightness;   // Display brightness 0-255 (default: 255)
+
+  bool updateAuto;              // Install new versions from GitHub at night
 
   // Night mode: dimmed during these hours, off once all lights in ha.lightEntities are off
   bool nightEnabled;
