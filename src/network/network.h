@@ -1,26 +1,24 @@
 /*
  * SmallOLED-PCMonitor - Network Module
  *
- * WiFi connection management, UDP packet handling, and NTP sync.
+ * WiFi connection management and NTP sync.
  */
 
 #ifndef NETWORK_H
 #define NETWORK_H
 
 #include <WiFi.h>
-#include <WiFiUdp.h>
 #include <WiFiManager.h>
 #include <ESPmDNS.h>
 #include <ArduinoJson.h>
 #include "../config/config.h"
 
 // ========== Global Network Objects ==========
-extern WiFiUDP udp;
 extern WiFiManager wifiManager;
 
 // ========== Network Functions ==========
 
-// Initialize WiFi and UDP
+// Initialize WiFi
 void initNetwork();
 
 // Initialize mDNS service discovery
@@ -35,16 +33,6 @@ void initNTP();
 // Apply timezone settings
 void applyTimezone();
 
-// Handle UDP packet reception
-void handleUDP();
-
-// Bind (or rebind) the stats listener to settings.udpPort.
-void beginStatsUdp();
-
-// Parse incoming stats JSON
-void parseStats(const char* json);
-void parseStatsV2(JsonDocument& doc);
-
 // WiFi reconnection handling
 void handleWiFiReconnection();
 
@@ -52,7 +40,6 @@ void handleWiFiReconnection();
 void displaySetupInstructions();
 void displayConnecting();
 void displayConnected();
-void displayErrorStatus(uint8_t status);
 
 // WiFi callbacks for WiFiManager
 void configModeCallback(WiFiManager *myWiFiManager);

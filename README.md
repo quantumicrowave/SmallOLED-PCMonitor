@@ -1,5 +1,7 @@
 # PC Stats Monitor - ESP32 OLED Display
 
+> **This build is a clock and Home Assistant display only.** The audio visualizer, game mode and PC stats (display layout, visible metrics, UDP listener) were removed to free flash. The sections below about the companion app, visualizer and game mode describe the original project and do not apply. `/metrics`, `/api/mode/*`, `/api/viz/*` and `/api/game/*` no longer exist.
+
 [![Youtube Video](https://github.com/user-attachments/assets/d5232fde-a2ae-46ae-b4b4-74f2164f222e)](https://www.youtube.com/watch?v=D6zZIyOvWjY)
 
 3D Printable case:
@@ -593,16 +595,7 @@ Replace `smalloled.local` in the examples with your device's mDNS name (configur
 | GET | `/api/display/off` | Turn the display off (panel powered down) |
 | GET | `/api/display/on` | Turn the display back on |
 | GET | `/api/display/brightness?value=0-100` | Set display brightness (percent) |
-| GET | `/api/mode/clock` | Force the animated clock, even when the PC is online |
-| GET | `/api/mode/auto` | Resume automatic mode (PC stats when online, clock when offline) |
 | GET | `/api/clock/style?id=<id>` | Switch the clock animation |
-| GET | `/api/mode/viz` | Show the audio visualizer (needs the companion's audio stream) |
-| GET | `/api/viz/style?id=0-2` | Switch the visualizer style |
-| GET | `/api/game/start` | Start game mode (waits for a pad) |
-| GET | `/api/game/stop` | Leave game mode |
-| GET | `/api/game/status` | Pad link, battery, paired state and each game's best score |
-| GET | `/api/game/forget` | Forget the paired pad |
-| GET | `/api/game/hiscore/reset[?id=N]` | Clear one game's best score (index from `games[]` in the status), or all of them |
 | GET | `/api/reboot` | Soft-restart the device (does **not** erase settings) |
 
 **Clock style IDs:** `0` = Mario, `1` = Standard, `2` = Large, `3` = Space Invaders, `5` = Arkanoid/Pong, `6` = Pac-Man, `7` = Snake, `8` = Tetris, `9` = Cycle All Styles, `10` = Asteroids, `11` = Dino Runner, `14` = Weather, `16` = TRON, `18` = Game of Life, `19` = Dragon Ball, `30` = Home Assistant. (The ids are a fixed set, not a range - the gaps are reserved so style numbers stay aligned with the sister project.)
@@ -625,16 +618,8 @@ curl http://smalloled.local/api/display/on
 # Dim the display to 30%
 curl "http://smalloled.local/api/display/brightness?value=30"
 
-# Always show the clock, then go back to automatic
-curl http://smalloled.local/api/mode/clock
-curl http://smalloled.local/api/mode/auto
-
 # Switch to the Pac-Man clock
 curl "http://smalloled.local/api/clock/style?id=6"
-
-# Show the audio visualizer, then pick the oscilloscope
-curl http://smalloled.local/api/mode/viz
-curl "http://smalloled.local/api/viz/style?id=1"
 
 # Check current state
 curl http://smalloled.local/api/status
@@ -646,11 +631,8 @@ A `/api/status` response looks like:
 {
   "displayOn": true,
   "forcedOff": false,
-  "mode": "clock",
-  "forcedClock": true,
   "brightness": 100,
   "clockStyle": 0,
-  "pcOnline": false,
   "weatherValid": true,
   "weatherAgeSeconds": 212,
   "haStatus": "ok",
@@ -662,11 +644,8 @@ A `/api/status` response looks like:
 |-------|---------|
 | `displayOn` | `false` when the panel is off (forced off, or brightness 0) |
 | `forcedOff` | `true` if the display was turned off via `/api/display/off` |
-| `mode` | `"metrics"` or `"clock"` - what is currently being shown |
-| `forcedClock` | `true` if clock mode is being forced via `/api/mode/clock` |
 | `brightness` | Current brightness, 0-100% |
 | `clockStyle` | Active clock style ID (see list above) |
-| `pcOnline` | `true` if the PC sender is currently sending stats |
 | `weatherValid` | `true` once the Weather clock has fetched data for the saved location |
 | `weatherAgeSeconds` | Seconds since that fetch (only present when `weatherValid` is `true`) |
 | `haStatus` | Last Home Assistant fetch: `not_configured`, `waiting`, `ok`, `no_connection`, `bad_token`, `unknown_entity` or `bad_reply` |

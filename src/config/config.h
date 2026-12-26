@@ -15,44 +15,6 @@
 // ========== Version ==========
 #define FIRMWARE_VERSION "1.9.1"
 
-// ========== Constants ==========
-#define MAX_METRICS 20
-#define METRIC_NAME_LEN 11
-#define METRIC_UNIT_LEN 8
-#define TIMEOUT STATS_TIMEOUT
-
-// ========== Metric Structures ==========
-struct Metric {
-  uint8_t id;
-  char name[METRIC_NAME_LEN];
-  char label[METRIC_NAME_LEN];  // Custom label (may differ from name)
-  char unit[METRIC_UNIT_LEN];
-  int value;
-  uint8_t displayOrder;
-  uint8_t companionId;  // ID of companion metric (0 = none)
-  uint8_t position;     // Display position (0-11 for positions, 255 = hidden)
-  uint8_t barPosition;  // Progress bar position (255 = no bar)
-  int barMin;           // Progress bar minimum value
-  int barMax;           // Progress bar maximum value
-  int barWidth;         // Progress bar width in pixels
-  int barOffsetX;       // Progress bar X offset
-};
-
-// Status codes for PC monitor connection
-#define STATUS_OK 1
-#define STATUS_API_ERROR 2
-#define STATUS_LHM_NOT_RUNNING 3
-#define STATUS_LHM_STARTING 4
-#define STATUS_UNKNOWN_ERROR 5
-
-struct MetricData {
-  Metric metrics[MAX_METRICS];
-  uint8_t count;
-  char timestamp[6];  // "HH:MM\0"
-  bool online;
-  uint8_t status;     // Connection status code (see STATUS_* defines)
-};
-
 // ========== Settings Structure ========== 
 struct Settings {
   // Clock settings
@@ -64,12 +26,8 @@ struct Settings {
   uint8_t timezoneIndex;    // Index into timezone database (for UI display)
   bool use24Hour;           // 24-hour format
   uint8_t dateFormat;       // 0=DD/MM/YYYY, 1=MM/DD/YYYY, 2=YYYY-MM-DD, 3=DD.MM.YYYY
-  uint8_t clockPosition;    // 0=Center, 1=Left, 2=Right
-  int8_t clockOffset;       // Fine-tune clock position (-10 to +10)
-  bool showClock;           // Show clock in metrics mode
 
   // Display settings
-  uint8_t displayRowMode;   // 0=5 rows, 1=6 rows, 2=Large 2-row, 3=Large 3-row
   uint8_t colonBlinkMode;   // 0=Always On, 1=Blink, 2=Always Off
   uint8_t colonBlinkRate;   // Tenths of Hz (10 = 1.0 Hz)
   uint8_t refreshRateMode;  // 0=Auto, 1=Manual
@@ -95,8 +53,6 @@ struct Settings {
 #endif
 
   // Format options
-  bool useRpmKFormat;       // Show RPM as K (e.g., 1.2K instead of 1200)
-  bool useNetworkMBFormat;  // Show network as MB/s instead of KB/s
 
   // Network settings
   char deviceName[32];          // Device name for mDNS and app (default: "smalloled")
@@ -107,7 +63,6 @@ struct Settings {
   char subnet[16];
   char dns1[16];
   char dns2[16];
-  uint16_t udpPort;             // Stats listener port (default: UDP_PORT, 4210)
   char ntpServer1[64];          // Primary NTP server (default: pool.ntp.org)
   char ntpServer2[64];          // Secondary NTP server (default: time.nist.gov, may be empty)
 
@@ -172,18 +127,6 @@ struct Settings {
   bool tronShowGrid;            // Arena floor grid dots
   bool tronShowBorder;          // Arena boundary rectangle
 
-  // Audio visualizer settings (forced mode, not a clock style)
-  uint8_t vizStyle;             // 0=Classic EQ, 1=Oscilloscope, 2=Mirror EQ
-  uint8_t vizRefreshHz;         // Frame rate cap while the visualizer is up (15-60)
-  uint8_t vizBarStyle;          // 0=Solid, 1=Segmented, 2=Outline
-  bool vizPeakDots;             // Peak-hold marker above each bar
-  uint8_t vizSilenceTimeout;    // Seconds of silence before the visualizer steps aside (0 = never)
-  bool vizShowClock;            // Small HH:MM overlay in the top-right corner
-  bool scopeGrid;               // Oscilloscope: draw the graticule
-  bool scopeFill;               // Oscilloscope: fill to the centre line
-  uint8_t scopeTrail;           // Oscilloscope: ghost trace (0=off, 1=on)
-  uint8_t scopeGain;            // Oscilloscope: trace height percent (50-200)
-
   // Dino Runner clock settings
   uint8_t dinoSpeed;            // World scroll speed, tenths (12 = 1.2)
   uint8_t dinoCactusFreq;       // 0=Rare, 1=Normal, 2=Frequent
@@ -198,13 +141,6 @@ struct Settings {
   bool lifeSmallCells;          // 2px colony cells with the large clock (small clock always uses them)
   uint8_t lifeClockPos;         // Small clock only: 0=Centre, 1=Top, 2=Bottom
 
-  // Game mode
-  uint8_t gameIdleExitMin;      // Leave game mode after this many minutes without input (0 = never)
-  bool gameRumble;              // Pad vibration on game events (default: true)
-  uint8_t blocksStartLevel;     // Falling Blocks starting level (1-10)
-  bool blocksStickDrop;         // Left stick up hard-drops too (d-pad up always does)
-  bool blocksGhost;             // Falling Blocks landing preview (default off)
-
   // Dragon Ball clock settings
   bool dragonIdleTricks;        // Afterimage teleports and power-ups between minutes
 
@@ -216,32 +152,7 @@ struct Settings {
 
   // Home Assistant clock (style 30)
   HaConfig ha;
-
-  // Metric configuration arrays
-  char metricLabels[MAX_METRICS][METRIC_NAME_LEN];
-  char metricNames[MAX_METRICS][METRIC_NAME_LEN];
-  uint8_t metricOrder[MAX_METRICS];
-  uint8_t metricCompanions[MAX_METRICS];
-  uint8_t metricPositions[MAX_METRICS];
-  uint8_t metricBarPositions[MAX_METRICS];
-  int metricBarMin[MAX_METRICS];
-  int metricBarMax[MAX_METRICS];
-  int metricBarWidths[MAX_METRICS];
-  int metricBarOffsets[MAX_METRICS];
 };
-
-// ========== Display Mode ==========
-// What the panel is showing right now. Rendering and /api/status must agree,
-// so the precedence lives in exactly one place (currentDisplayMode() in
-// main.cpp) instead of being spelled out at each call site.
-enum DisplayMode {
-  MODE_GAME,     // Game mode (gamepad pairing / game)
-  MODE_VIZ,     // Audio visualizer (forced, and actually fed or in grace)
-  MODE_METRICS,  // PC stats
-  MODE_CLOCK,    // Clock / screensaver
-};
-
-DisplayMode currentDisplayMode();
 
 // Selectable clock style ids (sparse - see CLOCK_STYLES in main.cpp).
 bool isValidClockStyle(uint8_t id);
@@ -428,11 +339,9 @@ struct PathStep {
 
 // Settings and state
 extern Settings settings;
-extern MetricData metricData;
 extern bool displayAvailable;
 extern bool ntpSynced;
 extern unsigned long lastNtpSyncTime;
-extern unsigned long lastReceived;
 extern unsigned long wifiDisconnectTime;
 extern unsigned long nextDisplayUpdate;
 extern bool wifiConnected;  // WiFi connection status for icon display

@@ -10,11 +10,6 @@
 
 // Detects if any animation is currently active for refresh rate boosting
 bool isAnimationActive() {
-  // Only check for animations in clock mode (when offline)
-  if (metricData.online) {
-    return false; // No animations in metrics mode
-  }
-
   // Check Mario clock animations (clockStyle == 0)
   if (settings.clockStyle == 0) {
     // Check if Mario is in any active state (walking, jumping, walking off)

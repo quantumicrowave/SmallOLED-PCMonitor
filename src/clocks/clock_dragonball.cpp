@@ -36,7 +36,6 @@
 #include <math.h>
 #include <string.h>
 
-extern bool httpForceClock;
 
 #define DB_DIGIT_Y 2
 #define DB_DIGIT_BOTTOM 22
@@ -725,7 +724,6 @@ static int db_demo_step = -1;                    // next demo act, -1 = off
 static int db_demo_last = -1;                    // last act to play
 static bool db_demo_on = false;
 static int db_demo_prev_style = -1;              // restored when the demo ends
-static bool db_demo_prev_force = false;
 static unsigned long db_last_draw = 0;
 
 static void dbStartDemoChange(int count);
@@ -927,21 +925,19 @@ static void dbEndDemo(bool restoreStyle) {
   int prev = db_demo_prev_style;
   db_demo_prev_style = -1;
   if (prev < 0) return;
-  httpForceClock = db_demo_prev_force;
   if (restoreStyle && settings.clockStyle != prev) {
     settings.clockStyle = prev;
     resetClockAnimationState();
   }
 }
 
-void dragonBallStartDemo(int only, int prevStyle, bool prevForce) {
+void dragonBallStartDemo(int only, int prevStyle) {
   if (only == -2) {
     if (db_demo_on) dbEndDemo(true);
     return;
   }
   if (!db_demo_on) {
     db_demo_prev_style = prevStyle;
-    db_demo_prev_force = prevForce;
   }
   db_demo_on = true;
   db_last_draw = millis();

@@ -10,10 +10,6 @@
 #include <Arduino.h>
 #include "../config/user_config.h"
 
-// String manipulation
-void trimTrailingSpaces(char* str);
-void convertCaretToSpaces(char* str);
-
 // Validation helpers
 bool validateIP(const char* ip);
 bool safeCopyString(char* dest, const char* src, size_t maxLen);

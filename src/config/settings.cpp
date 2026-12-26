@@ -11,7 +11,6 @@
 #include "../clocks/cycle_config.h"
 #include <Preferences.h>
 
-
 Preferences preferences;
 
 uint8_t sanitizeBrightnessValue(uint8_t value) {
@@ -48,12 +47,6 @@ void loadSettings() {
     strcpy(settings.timezoneString, "CET-1CEST,M3.5.0/02:00,M10.5.0/03:00"); // Default: Central European
     settings.use24Hour = true;
     settings.dateFormat = 0;
-    settings.clockPosition = 0; // Center by default
-    settings.clockOffset = 0;   // No offset by default
-    settings.showClock = true;
-    settings.displayRowMode = 0;         // Default: 5 rows with more spacing
-    settings.useRpmKFormat = false;      // Default: Full RPM format (1800RPM)
-    settings.useNetworkMBFormat = false; // Default: Full KB/s format
     strcpy(settings.deviceName, "smalloled");
     settings.colonBlinkMode = 1;         // Default: Blink
     settings.colonBlinkRate = 10; // Default: 1.0 Hz (10 = 1.0Hz in tenths)
@@ -83,21 +76,6 @@ void loadSettings() {
     settings.spaceAttackSpeed = 25;  // Default: 2.5 (25 = 2.5 in tenths)
     settings.spaceLaserSpeed = 40;   // Default: 4.0 (40 = 4.0 in tenths)
     settings.spaceExplosionGravity = 5; // Default: 0.5 (5 = 0.5 in tenths)
-    // Initialize all metrics with defaults
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricLabels[i][0] = '\0'; // Empty = use Python name
-      settings.metricNames[i][0] = '\0';  // Empty = no stored name
-      settings.metricOrder[i] = i;        // Default order
-      settings.metricCompanions[i] = 0;   // No companion by default
-      settings.metricPositions[i] =
-          255; // Default: None/Hidden (user must assign position)
-      settings.metricBarPositions[i] = 255; // Default: No progress bar
-      settings.metricBarMin[i] = 0;
-      settings.metricBarMax[i] = 100;
-      settings.metricBarWidths[i] =
-          60; // Default width (60px for left, 64px for right)
-      settings.metricBarOffsets[i] = 0; // Default: no offset
-    }
     Serial.println("Settings initialized with defaults");
     return;
   }
@@ -113,11 +91,6 @@ void loadSettings() {
     preferences.putString("tz", "CET-1CEST,M3.5.0/02:00,M10.5.0/03:00"); // Default: Central European
     preferences.putBool("use24Hour", true);
     preferences.putInt("dateFormat", 0);
-    preferences.putInt("clockPos", 0);    // Center
-    preferences.putInt("clockOffset", 0); // No offset
-    preferences.putBool("showClock", true);
-    preferences.putInt("rowMode", 0);         // Default: 5 rows
-    preferences.putBool("rpmKFormat", false); // Default: Full RPM format
     preferences.putUChar("colonBlink", 1);    // Default: Blink
     preferences.putUChar("colonRate", 10);    // Default: 1.0 Hz
     preferences.putUChar("refreshMode", 0);   // Default: Auto
@@ -144,16 +117,6 @@ void loadSettings() {
     preferences.putUChar("spaceAttack", 25);  // Default: 2.5
     preferences.putUChar("spaceLaser", 40);   // Default: 4.0
     preferences.putUChar("spaceExpGrv", 5);   // Default: 0.5
-
-    // Initialize all metrics with default values
-    uint8_t defaultOrder[MAX_METRICS];
-    uint8_t defaultCompanions[MAX_METRICS];
-    for (int i = 0; i < MAX_METRICS; i++) {
-      defaultOrder[i] = i;
-      defaultCompanions[i] = 0; // No companion
-    }
-    preferences.putBytes("metricOrd", defaultOrder, MAX_METRICS);
-    preferences.putBytes("metricComp", defaultCompanions, MAX_METRICS);
 
     Serial.println("Default settings written to NVS");
   }
@@ -232,15 +195,6 @@ void loadSettings() {
   settings.use24Hour = preferences.getBool("use24Hour", true); // Default: 24h
   settings.dateFormat =
       preferences.getInt("dateFormat", 0); // Default: DD/MM/YYYY
-  settings.clockPosition = preferences.getInt("clockPos", 0); // Default: Center
-  settings.clockOffset =
-      preferences.getInt("clockOffset", 0); // Default: No offset
-  settings.showClock = preferences.getBool("showClock", true);
-  settings.displayRowMode = preferences.getInt("rowMode", 0); // Default: 5 rows
-  settings.useRpmKFormat =
-      preferences.getBool("rpmKFormat", false); // Default: Full RPM format
-  settings.useNetworkMBFormat =
-      preferences.getBool("netMBFormat", false); // Default: Full KB/s format
   settings.colonBlinkMode =
       preferences.getUChar("colonBlink", 1); // Default: Blink
   settings.colonBlinkRate =
@@ -365,18 +319,6 @@ void loadSettings() {
   settings.tronShowGrid = preferences.getBool("tronGrid", true);
   settings.tronShowBorder = preferences.getBool("tronBorder", true);
 
-  // Audio visualizer (NVS keys are <=15 chars)
-  settings.vizStyle = preferences.getUChar("vizStyle", 0);      // Classic EQ
-  settings.vizRefreshHz = preferences.getUChar("vizHz", 30);
-  settings.vizBarStyle = preferences.getUChar("vizBarStyle", 1); // Segmented
-  settings.vizPeakDots = preferences.getBool("vizPeak", true);
-  settings.vizSilenceTimeout = preferences.getUChar("vizQuiet", 10);
-  settings.vizShowClock = preferences.getBool("vizClock", true);
-  settings.scopeGrid = preferences.getBool("scopeGrid", false);
-  settings.scopeFill = preferences.getBool("scopeFill", false);
-  settings.scopeTrail = preferences.getUChar("scopeTrail", 1);
-  settings.scopeGain = preferences.getUChar("scopeGain", 100);
-
   settings.dinoSpeed =
       preferences.getUChar("dinoSpeed", 12); // Default: 1.2
   settings.dinoCactusFreq =
@@ -386,11 +328,6 @@ void loadSettings() {
   settings.dinoShowDate =
       preferences.getBool("dinoDate", false); // Default: hidden (centred clock)
   settings.lifeSpeed = preferences.getUChar("lifeSpeed", 8);
-  settings.gameIdleExitMin = preferences.getUChar("gameIdleExit", 5);
-  settings.gameRumble = preferences.getBool("gameRumble", true);
-  settings.blocksStartLevel = preferences.getUChar("blkStartLvl", 1);
-  settings.blocksStickDrop = preferences.getBool("blkStickDrop", true);
-  settings.blocksGhost = preferences.getBool("blkGhost", false);
   settings.lifeDensity = preferences.getUChar("lifeDensity", 1);
   settings.lifeShowDate = preferences.getBool("lifeDate", false);
   settings.lifeSmallClock = preferences.getBool("lifeSmall", false);
@@ -450,112 +387,12 @@ void loadSettings() {
   settings.dns2[15] = '\0';
 
   // NTP servers (custom, with defaults)
-  settings.udpPort = preferences.getUShort("udpPort", UDP_PORT);
-  if (settings.udpPort < 1024 || settings.udpPort == 80) settings.udpPort = UDP_PORT;
   String loadedNtp1 = preferences.getString("ntpServer1", "pool.ntp.org");
   String loadedNtp2 = preferences.getString("ntpServer2", "time.nist.gov");
   strncpy(settings.ntpServer1, loadedNtp1.c_str(), 63);
   settings.ntpServer1[63] = '\0';
   strncpy(settings.ntpServer2, loadedNtp2.c_str(), 63);
   settings.ntpServer2[63] = '\0';
-
-  // Load metric display order
-  size_t orderSize = preferences.getBytesLength("metricOrd");
-  if (orderSize == MAX_METRICS) {
-    preferences.getBytes("metricOrd", settings.metricOrder, MAX_METRICS);
-    Serial.println("Loaded metric order from NVS");
-  } else {
-    // Default sequential order if not found
-    Serial.println("Initializing metric order to default (0-11)");
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricOrder[i] = i;
-    }
-    preferences.putBytes("metricOrd", settings.metricOrder, MAX_METRICS);
-  }
-
-  // Load companion metrics
-  size_t companionSize = preferences.getBytesLength("metricComp");
-  if (companionSize == MAX_METRICS) {
-    preferences.getBytes("metricComp", settings.metricCompanions, MAX_METRICS);
-    Serial.println("Loaded metric companions from NVS");
-  } else {
-    // Default no companions if not found
-    Serial.println("Initializing companions to none (0)");
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricCompanions[i] = 0;
-    }
-    preferences.putBytes("metricComp", settings.metricCompanions, MAX_METRICS);
-  }
-
-  // Load metric positions
-  size_t posSize = preferences.getBytesLength("metricPos");
-  if (posSize == MAX_METRICS) {
-    preferences.getBytes("metricPos", settings.metricPositions, MAX_METRICS);
-    Serial.println("Loaded metric positions from NVS");
-  } else {
-    // Default: all positions set to None (255)
-    Serial.println("Initializing positions to None (255)");
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricPositions[i] = 255; // None/Hidden by default
-    }
-    preferences.putBytes("metricPos", settings.metricPositions, MAX_METRICS);
-  }
-
-  // Load progress bar settings
-  size_t barPosSize = preferences.getBytesLength("metricBarPos");
-  if (barPosSize == MAX_METRICS) {
-    preferences.getBytes("metricBarPos", settings.metricBarPositions,
-                         MAX_METRICS);
-    preferences.getBytes("barMin", settings.metricBarMin,
-                         MAX_METRICS * sizeof(int));
-    preferences.getBytes("barMax", settings.metricBarMax,
-                         MAX_METRICS * sizeof(int));
-    preferences.getBytes("barWidths", settings.metricBarWidths,
-                         MAX_METRICS * sizeof(int));
-    preferences.getBytes("barOffsets", settings.metricBarOffsets,
-                         MAX_METRICS * sizeof(int));
-    Serial.println("Loaded progress bar settings from NVS");
-  } else {
-    // Default: no progress bars
-    for (int i = 0; i < MAX_METRICS; i++) {
-      settings.metricBarPositions[i] = 255; // None
-      settings.metricBarMin[i] = 0;
-      settings.metricBarMax[i] = 100;
-      settings.metricBarWidths[i] = 60; // Default width
-      settings.metricBarOffsets[i] = 0; // Default: no offset
-    }
-    // CRITICAL FIX: Save default bar settings to NVS so they persist across reboots
-    preferences.putBytes("metricBarPos", settings.metricBarPositions, MAX_METRICS);
-    preferences.putBytes("barMin", settings.metricBarMin, MAX_METRICS * sizeof(int));
-    preferences.putBytes("barMax", settings.metricBarMax, MAX_METRICS * sizeof(int));
-    preferences.putBytes("barWidths", settings.metricBarWidths, MAX_METRICS * sizeof(int));
-    preferences.putBytes("barOffsets", settings.metricBarOffsets, MAX_METRICS * sizeof(int));
-    Serial.println("Initialized and saved default progress bar settings to NVS");
-  }
-
-  // Load custom metric labels
-  for (int i = 0; i < MAX_METRICS; i++) {
-    String key = "label" + String(i);
-    String label = preferences.getString(key.c_str(), "");
-    if (label.length() > 0) {
-      strncpy(settings.metricLabels[i], label.c_str(), METRIC_NAME_LEN - 1);
-      settings.metricLabels[i][METRIC_NAME_LEN - 1] = '\0';
-    } else {
-      settings.metricLabels[i][0] = '\0'; // Empty = use Python name
-    }
-  }
-
-  // Load metric names (for validation)
-  for (int i = 0; i < MAX_METRICS; i++) {
-    String key = "name" + String(i);
-    String name = preferences.getString(key.c_str(), "");
-    if (name.length() > 0) {
-      strncpy(settings.metricNames[i], name.c_str(), METRIC_NAME_LEN - 1);
-      settings.metricNames[i][METRIC_NAME_LEN - 1] = '\0';
-    } else {
-      settings.metricNames[i][0] = '\0'; // Empty = no stored name
-    }
-  }
 
   preferences.end();
 
@@ -592,12 +429,6 @@ void saveSettings() {
   preferences.putUChar("tzIdx", settings.timezoneIndex); // Timezone region index
   preferences.putBool("use24Hour", settings.use24Hour);
   preferences.putInt("dateFormat", settings.dateFormat);
-  preferences.putInt("clockPos", settings.clockPosition);
-  preferences.putInt("clockOffset", settings.clockOffset);
-  preferences.putBool("showClock", settings.showClock);
-  preferences.putInt("rowMode", settings.displayRowMode);
-  preferences.putBool("rpmKFormat", settings.useRpmKFormat);
-  preferences.putBool("netMBFormat", settings.useNetworkMBFormat);
   preferences.putUChar("colonBlink", settings.colonBlinkMode);
   preferences.putUChar("colonRate", settings.colonBlinkRate);
   preferences.putUChar("refreshMode", settings.refreshRateMode);
@@ -661,27 +492,11 @@ void saveSettings() {
   preferences.putBool("tronGrid", settings.tronShowGrid);
   preferences.putBool("tronBorder", settings.tronShowBorder);
 
-  preferences.putUChar("vizStyle", settings.vizStyle);
-  preferences.putUChar("vizHz", settings.vizRefreshHz);
-  preferences.putUChar("vizBarStyle", settings.vizBarStyle);
-  preferences.putBool("vizPeak", settings.vizPeakDots);
-  preferences.putUChar("vizQuiet", settings.vizSilenceTimeout);
-  preferences.putBool("vizClock", settings.vizShowClock);
-  preferences.putBool("scopeGrid", settings.scopeGrid);
-  preferences.putBool("scopeFill", settings.scopeFill);
-  preferences.putUChar("scopeTrail", settings.scopeTrail);
-  preferences.putUChar("scopeGain", settings.scopeGain);
-
   preferences.putUChar("dinoSpeed", settings.dinoSpeed);
   preferences.putUChar("dinoCactus", settings.dinoCactusFreq);
   preferences.putBool("dinoClouds", settings.dinoShowClouds);
   preferences.putBool("dinoDate", settings.dinoShowDate);
   preferences.putUChar("lifeSpeed", settings.lifeSpeed);
-  preferences.putUChar("gameIdleExit", settings.gameIdleExitMin);
-  preferences.putBool("gameRumble", settings.gameRumble);
-  preferences.putUChar("blkStartLvl", settings.blocksStartLevel);
-  preferences.putBool("blkStickDrop", settings.blocksStickDrop);
-  preferences.putBool("blkGhost", settings.blocksGhost);
   preferences.putUChar("lifeDensity", settings.lifeDensity);
   preferences.putBool("lifeDate", settings.lifeShowDate);
   preferences.putBool("lifeSmall", settings.lifeSmallClock);
@@ -707,50 +522,8 @@ void saveSettings() {
   preferences.putString("subnet", settings.subnet);
   preferences.putString("dns1", settings.dns1);
   preferences.putString("dns2", settings.dns2);
-  preferences.putUShort("udpPort", settings.udpPort);
   preferences.putString("ntpServer1", settings.ntpServer1);
   preferences.putString("ntpServer2", settings.ntpServer2);
-
-  // Save metric display order
-  preferences.putBytes("metricOrd", settings.metricOrder, MAX_METRICS);
-
-  // Save metric companions
-  preferences.putBytes("metricComp", settings.metricCompanions, MAX_METRICS);
-
-  // Save metric positions (255 = hidden, 0-11 = visible at position)
-  preferences.putBytes("metricPos", settings.metricPositions, MAX_METRICS);
-
-  // Save progress bar settings
-  preferences.putBytes("metricBarPos", settings.metricBarPositions,
-                       MAX_METRICS);
-  preferences.putBytes("barMin", settings.metricBarMin,
-                       MAX_METRICS * sizeof(int));
-  preferences.putBytes("barMax", settings.metricBarMax,
-                       MAX_METRICS * sizeof(int));
-  preferences.putBytes("barWidths", settings.metricBarWidths,
-                       MAX_METRICS * sizeof(int));
-  preferences.putBytes("barOffsets", settings.metricBarOffsets,
-                       MAX_METRICS * sizeof(int));
-
-  // Save custom metric labels
-  for (int i = 0; i < MAX_METRICS; i++) {
-    String key = "label" + String(i);
-    if (settings.metricLabels[i][0] != '\0') {
-      preferences.putString(key.c_str(), settings.metricLabels[i]);
-    } else {
-      preferences.remove(key.c_str()); // Remove if empty
-    }
-  }
-
-  // Save metric names (for validation)
-  for (int i = 0; i < MAX_METRICS; i++) {
-    String key = "name" + String(i);
-    if (settings.metricNames[i][0] != '\0') {
-      preferences.putString(key.c_str(), settings.metricNames[i]);
-    } else {
-      preferences.remove(key.c_str()); // Remove if empty
-    }
-  }
 
   preferences.end();
 

@@ -85,9 +85,6 @@
 #define WIFI_RECONNECT_TIMEOUT 60000
 
 // ========== Network Configuration ==========
-// UDP port for receiving PC stats
-#define UDP_PORT 4210
-
 // NTP servers
 #define NTP_SERVER_PRIMARY "pool.ntp.org"
 #define NTP_SERVER_SECONDARY "time.nist.gov"
@@ -96,9 +93,6 @@
 #define NTP_RESYNC_INTERVAL 3600000
 
 // ========== Timing Configuration ==========
-// Timeout for PC stats (ms) - show clock if no data received
-#define STATS_TIMEOUT 10000
-
 // Maximum time (ms) that animated clocks can override NTP time
 // After this, force resync even if animation is still running
 // Prevents clock drift when packets are dropped during animations
@@ -110,7 +104,7 @@
 
 // ========== Touch Button Configuration ==========
 // TTP223 capacitive touch sensor support
-// - Quick tap (< 500ms): Toggle metrics/clock mode or cycle clock styles
+// - Quick tap (< 500ms): Cycle clock styles
 // - Medium press (500ms-1s, release): Toggle LED night light on/off
 // - Long hold (> 1s): Ramp LED brightness up/down (gamma-corrected)
 // Note: If TTP223 is not connected, GPIO 7 just floats harmlessly
@@ -144,13 +138,6 @@
 // IMPORTANT: Requires min_spiffs.csv partition table (set in platformio.ini).
 #define BLE_SETUP_ENABLED 0              // 1 = BLE provisioning, 0 = AP mode (default)
 #define BLE_DEVICE_NAME "SmallOLED"      // BLE advertised name (shown in Android app scan)
-
-// ========== Game Mode (BLE gamepad) ==========
-// Pairs an Xbox Wireless Controller over BLE (model 1708 or 1914+ on pad
-// firmware 5.x - the C3 has no Bluetooth Classic) and runs Falling Blocks on the OLED.
-// Started from the web UI or /api/game/start; BLE is idle until then.
-// Pulls in NimBLE (~200KB flash), needs the min_spiffs.csv partition table.
-#define GAMEPAD_ENABLED 1                // 1 = game mode available, 0 = compiled out
 
 // ========== Improv-Serial WiFi Setup (Web Flasher) ==========
 // In-browser WiFi provisioning over USB serial, used by the web flasher at

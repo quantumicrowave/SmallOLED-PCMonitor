@@ -28,14 +28,13 @@ void handlePortalCss();
 void handlePortalJs();
 void handleSave();
 void handleReset();
-void handleMetricsAPI();
 void handleDeviceInfo();
 void handleRename();
 void handleExportConfig();
 void handleImportConfig();
 void handleNtpTest();
 
-// Runtime control API (display power, mode, brightness, clock style, reboot)
+// Runtime control API (display power, brightness, clock style, reboot)
 void handleStatus();
 void handleDisplayOn();
 void handleDisplayOff();
@@ -45,22 +44,11 @@ void handleLedOn();
 void handleLedOff();
 void handleLedBrightness();
 #endif
-void handleModeClock();
-void handleModeAuto();
-void handleModeViz();
-void handleSetVizStyle();
 #if VIZ_DEBUG_FB
 void handleDebugFramebuffer();
 #endif
 void handleSetClockStyle();
 void handleDragonBallDemo();
-#if GAMEPAD_ENABLED
-void handleGameStart();
-void handleGameStop();
-void handleGameStatus();
-void handleGameForget();
-void handleGameResetHi();
-#endif
 void handleReboot();
 
 #endif // WEB_H

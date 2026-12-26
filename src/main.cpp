@@ -2,7 +2,7 @@
  * SmallOLED-PCMonitor - Main Entry Point
  *
  * ESP32-C3 with SSD1306/SH1106 OLED display
- * Dual-mode: PC monitoring metrics OR animated clock displays
+ * Animated clocks, weather and Home Assistant sensors
  */
 
 // ========== User Configuration ==========
@@ -43,13 +43,8 @@
 #include "config/config.h"
 #include "utils/utils.h"
 #include "timezones.h"
-#include "viz/visualizer.h"
-#if GAMEPAD_ENABLED
-#include "game/game_mode.h"
-#endif
 
 // ========== External Objects ==========
-extern WiFiUDP udp;              // Defined in network.cpp
 extern WebServer server;         // Defined in web.cpp
 extern Preferences preferences;  // Defined in settings.cpp
 
@@ -85,36 +80,23 @@ extern Preferences preferences;  // Defined in settings.cpp
 
 // ========== Global State ==========
 Settings settings;
-MetricData metricData;
 bool displayAvailable = false;
 bool ntpSynced = false;
 unsigned long lastNtpSyncTime = 0;
-unsigned long lastReceived = 0;
 unsigned long wifiDisconnectTime = 0;
 unsigned long nextDisplayUpdate = 0;
 bool wifiConnected = false;  // WiFi connection status for icon display
-bool httpForceClock = false;  // HTTP override to force clock mode (via /api/mode/clock)
-bool httpForceViz = false;    // HTTP override to force the audio visualizer (via /api/mode/viz)
 #if VIZ_DEBUG_FB
 float measuredFps = 0.0f;     // Frames/s actually pushed to the panel (debug builds only)
 #endif
 
-#if TOUCH_BUTTON_ENABLED
-bool manualClockMode = false;  // Manual override to force clock mode when PC is online
-#endif
-
 // ========== Forward Declarations ==========
 // Redundant forward declarations removed (covered by headers)
-void displayStats();
-void displayStatsCompactGrid();
-void displayMetricCompact(Metric *m);
-void drawProgressBar(int x, int y, int width, Metric *m);
 int getOptimalRefreshRate();
 // ========== Module Includes ==========
 #include "display/display.h"
 #include "clocks/clocks.h"
 #include "clocks/clock_globals.h"
-#include "metrics/metrics.h"
 #include "network/network.h"
 #include "web/web.h"
 #include "weather/weather.h"
@@ -227,110 +209,14 @@ void flushTouchStyleSave() {
 #endif
 
 #if TOUCH_BUTTON_ENABLED
-// One resolved tap: wake a dark panel, or step metrics -> clock -> visualizer.
-void handleTouchTap() {
-  if (handleTemporaryDisplayWake()) return;
-  // Stops are metrics -> clock -> visualizer -> metrics, skipping the
-  // ones that have nothing to show. The visualizer only joins while sound
-  // is actually playing: packets keep arriving through silence, so
-  // offering it then would hand the user a flat line and, before this,
-  // swallowed the clock stop entirely. With clock the only stop left, a
-  // tap cycles clock styles as it always did.
-  bool vizStop = vizHasSignal(3000);
-  bool metricsStop = metricData.online;
-  if (httpForceViz) {
-    httpForceViz = false;
-    manualClockMode = !metricsStop;
-    Serial.println("Touch button: Leaving visualizer");
-  } else if (manualClockMode) {
-    if (vizStop) {
-      manualClockMode = false;
-      httpForceViz = true;
-      vizNoteForced();
-      Serial.println("Touch button: Clock -> visualizer");
-    } else if (metricsStop) {
-      manualClockMode = false;
-      Serial.println("Touch button: Clock -> metrics");
-    } else {
-      advanceClockStyleFromTouch();
-    }
-  } else if (metricsStop) {
-    manualClockMode = true;
-    Serial.println("Touch button: Metrics -> clock");
-  } else if (vizStop) {
-    httpForceViz = true;
-    vizNoteForced();
-    Serial.println("Touch button: Clock -> visualizer");
-  } else {
-    advanceClockStyleFromTouch();
-  }
-}
-
-// Every tap acts at once. Waiting out the triple-tap gap first made a single
-// tap feel laggy, so the third tap of a quick run instead undoes what the
-// first two did and starts game mode.
-#define TOUCH_TAP_GAP_MS 400
-static void handleTouchTapAt(unsigned long now);
-
+// Every tap acts at once: wake a dark panel, or step to the next clock style.
 void pollTouchTaps() {
-  unsigned long when;
-  while (checkTouchButtonPressed(&when)) handleTouchTapAt(when);
-}
-
-// `now` is the release time the interrupt stamped, so the gap between taps is
-// measured on the finger, not on how busy the loop was.
-static void handleTouchTapAt(unsigned long now) {
-  nextDisplayUpdate = 0; // draw the result now, not at the next frame slot
-#if GAMEPAD_ENABLED
-  static uint8_t count = 0;
-  static unsigned long lastTap = 0;
-  static uint8_t snapStyle = 0;
-  static bool snapManual = false, snapViz = false;
-  if (gameModeActive()) {
-    gameModeStop();
-    count = 0;
-    Serial.println("Touch button: Leaving game mode");
-    return;
+  while (checkTouchButtonPressed()) {
+    nextDisplayUpdate = 0; // draw the result now, not at the next frame slot
+    if (!handleTemporaryDisplayWake()) advanceClockStyleFromTouch();
   }
-  if (!count || now - lastTap > TOUCH_TAP_GAP_MS) {
-    count = 0;
-    snapStyle = settings.clockStyle;
-    snapManual = manualClockMode;
-    snapViz = httpForceViz;
-  }
-  lastTap = now;
-  if (++count >= 3) {
-    count = 0;
-    if (settings.clockStyle != snapStyle) {
-      settings.clockStyle = snapStyle;
-      resetClockAnimationState();
-    }
-    manualClockMode = snapManual;
-    httpForceViz = snapViz;
-    gameModeStart();
-    Serial.println("Touch button: Triple tap -> game mode");
-    return;
-  }
-#endif
-  handleTouchTap();
 }
 #endif
-
-// Single source of truth for mode precedence. The visualizer outranks both
-// stats and clock: it is only ever on because something explicitly asked for
-// it, and it stops asking on its own once the stream dies.
-DisplayMode currentDisplayMode() {
-#if GAMEPAD_ENABLED
-  if (gameModeActive()) return MODE_GAME;
-#endif
-  if (httpForceViz && vizShouldDisplay()) return MODE_VIZ;
-#if TOUCH_BUTTON_ENABLED
-  if (metricData.online && !manualClockMode && !httpForceClock) return MODE_METRICS;
-#else
-  if (metricData.online && !httpForceClock) return MODE_METRICS;
-#endif
-  return MODE_CLOCK;
-}
 
 // Every style except Standard (1), Large (2) and Home Assistant moves between
 // minute changes.
@@ -338,59 +224,18 @@ static bool isAnimatedClockStyle(uint8_t style) {
   return isValidClockStyle(style) && style != 1 && style != 2 && style != HA_STYLE_ID;
 }
 
-// Returns optimal refresh rate in Hz based on current display mode
+// Returns optimal refresh rate in Hz for the selected clock
 int getOptimalRefreshRate() {
-  // Checked before the manual-rate override: the visualizer is a transient,
-  // explicitly requested mode, and a manual 2 Hz parked for burn-in reasons
-  // should not freeze the bars. Capped rather than free-running - these
-  // controllers have no double buffering, so pushing frames faster than the
-  // panel scans them out shows up as tearing.
-  DisplayMode mode = currentDisplayMode();
-  if (mode == MODE_VIZ) {
-    return settings.vizRefreshHz;
-  }
-#if GAMEPAD_ENABLED
-  if (mode == MODE_GAME) return GAME_REFRESH_HZ;
-#endif
-
   if (settings.refreshRateMode == 1) {
     // Manual mode - use user-specified rate
     return settings.refreshRateHz;
   }
 
-  // Auto mode - adaptive based on content
-#if TOUCH_BUTTON_ENABLED
-  if (!metricData.online || manualClockMode) {
-#else
-  if (!metricData.online) {
-#endif
-    // Clock mode (offline OR manual clock mode)
-
-#if TOUCH_BUTTON_ENABLED
-    // Immediately boost to 40 Hz when in manual clock mode for animated clocks
-    if (manualClockMode && settings.boostAnimationRefresh &&
-        isAnimatedClockStyle(settings.clockStyle) &&
-        settings.clockStyle != WEATHER_STYLE_ID) {
-      return 60; // Instant boost for smooth manual clock mode
-    }
-#endif
-
-    // Check for animation boost (smooth animations during active motion)
-    if (settings.boostAnimationRefresh && isAnimationActive()) {
-      // Animation is happening - boost to 40 Hz for silky smooth motion!
-      return 60;
-    }
-
-    if (isAnimatedClockStyle(settings.clockStyle)) {
-      return 20; // 20 Hz keeps character movement smooth
-    } else {
-      // Static clocks (Standard, Large, Home Assistant)
-      return 2; // 2 Hz is plenty for clock that updates once/second
-    }
-  } else {
-    // Metrics mode (online)
-    return 10; // 10 Hz for PC stats (updates every 500ms from Python)
-  }
+  // Auto mode - boost while an animation is in motion
+  if (settings.boostAnimationRefresh && isAnimationActive()) return 60;
+  // 20 Hz keeps character movement smooth; static clocks (Standard, Large,
+  // Home Assistant) only need to follow the colon
+  return isAnimatedClockStyle(settings.clockStyle) ? 20 : 2;
 }
 
 // --- Clock screen rotation ---
@@ -507,7 +352,7 @@ void setup() {
     display.setTextColor(DISPLAY_WHITE);
     display.setTextSize(1);
     display.setCursor(10, 20);
-    display.println("PC Monitor");
+    display.println("SmallOLED");
     display.setCursor(10, 35);
     display.println("Starting...");
     display.display();
@@ -530,15 +375,13 @@ void setup() {
   bool bleHandled = false;
   if (!useManualWiFi) {
     if (tryConnectSavedWiFi()) {
-      // Saved credentials worked — set up UDP + mDNS directly (skip WiFiManager)
+      // Saved credentials worked — set up mDNS directly (skip WiFiManager)
       WiFi.setTxPower(WIFI_STA_TX_POWER);
-      beginStatsUdp();
       initMDNS();
       bleHandled = true;
     } else if (runBleProvisioning()) {
       // BLE provisioning succeeded — WiFi already connected inside runBleProvisioning()
       WiFi.setTxPower(WIFI_STA_TX_POWER);
-      beginStatsUdp();
       initMDNS();
       bleHandled = true;
     }
@@ -573,12 +416,6 @@ void setup() {
   // Configure hardware watchdog timer
   esp_task_wdt_init(15, true);
   esp_task_wdt_add(NULL);
-
-  // Initialize metricData
-  metricData.count = 0;
-  metricData.online = false;
-  metricData.status = 0;  // No status received yet
-  Serial.println("Waiting for PC stats data...");
 
   // Setup web server
   setupWebServer();
@@ -615,28 +452,15 @@ void loop() {
   weatherLoop();
   haLoop();
 
-  // Handle UDP packets - always process to track PC online status accurately
-  handleUDP();
-
 #if TOUCH_BUTTON_ENABLED
   // Handle touch button gestures
 #if LED_PWM_ENABLED
   handleTouchLED(); // Hold > 1s: ramp LED brightness up/down
 #endif
-  // Taps: 1-2 step modes / clock styles, 3 start game mode, any leaves it
+  // Taps: next clock style
   pollTouchTaps();
   flushTouchStyleSave();
 #endif
-
-  // Check timeout
-  if (millis() - lastReceived > TIMEOUT && metricData.online) {
-    metricData.online = false;
-#if TOUCH_BUTTON_ENABLED
-    // Reset manual clock mode so PC metrics auto-show when PC comes back online
-    manualClockMode = false;
-#endif
-    Serial.println("PC stats timeout - switching to clock mode");
-  }
 
   // Retry NTP sync periodically if not synced
   if (!ntpSynced && millis() - lastNtpSyncTime > 30000) {
@@ -694,84 +518,68 @@ void loop() {
 
     display.clearDisplay();
 
-    DisplayMode mode = currentDisplayMode();
-    bool showStats = mode == MODE_METRICS;
-
-    // Show error status if PC is connected but LHM has issues
-    if (mode == MODE_GAME) {
-#if GAMEPAD_ENABLED
-      displayGameMode();
-#endif
-    } else if (mode == MODE_VIZ) {
-      displayVisualizer();
-    } else if (showStats && metricData.status != STATUS_OK && metricData.status != 0) {
-      displayErrorStatus(metricData.status);
-    } else if (showStats) {
-      displayStats();
-    } else {
-      // The clocks only advance displayed_hour/min while they are drawn, so
-      // coming back from stats/viz/display-off they hold a stale time.
-      if (!clockWasShown) {
-        resetClockAnimationState();
-        struct tm now_tm;
-        if (peekLocalTime(&now_tm)) syncDisplayedTime(&now_tm);
-      }
-      switch (settings.clockStyle) {
-      case 0:
-        displayClockWithMario();
-        break;
-      case 1:
-        displayStandardClock();
-        break;
-      case 2:
-        displayLargeClock();
-        break;
-      case 3:
-      case 4:
-        displayClockWithSpaceInvader();
-        break;
-      case 5:
-        displayClockWithPong();
-        break;
-      case 6:
-        displayClockWithPacman();
-        break;
-      case 7:
-        displayClockWithSnake();
-        break;
-      case 8:
-        displayClockWithTetris();
-        break;
-      case 9:
-        cycleClockScreens();
-        break;
-      case 10:
-        displayClockWithAsteroids();
-        break;
-      case 11:
-        displayClockWithDino();
-        break;
-      case 14:
-        displayClockWithWeather();
-        break;
-      case 16:
-        displayClockWithTron();
-        break;
-      case 18:
-        displayClockWithLife();
-        break;
-      case 19:
-        displayClockWithDragonBall();
-        break;
-      case 30:
-        displayClockWithHomeAssistant();
-        break;
-      default:
-        displayStandardClock();
-        break;
-      }
+    // The clocks only advance displayed_hour/min while they are drawn, so
+    // coming back from display-off they hold a stale time.
+    if (!clockWasShown) {
+      resetClockAnimationState();
+      struct tm now_tm;
+      if (peekLocalTime(&now_tm)) syncDisplayedTime(&now_tm);
     }
-    clockWasShown = mode == MODE_CLOCK;
+    switch (settings.clockStyle) {
+    case 0:
+      displayClockWithMario();
+      break;
+    case 1:
+      displayStandardClock();
+      break;
+    case 2:
+      displayLargeClock();
+      break;
+    case 3:
+    case 4:
+      displayClockWithSpaceInvader();
+      break;
+    case 5:
+      displayClockWithPong();
+      break;
+    case 6:
+      displayClockWithPacman();
+      break;
+    case 7:
+      displayClockWithSnake();
+      break;
+    case 8:
+      displayClockWithTetris();
+      break;
+    case 9:
+      cycleClockScreens();
+      break;
+    case 10:
+      displayClockWithAsteroids();
+      break;
+    case 11:
+      displayClockWithDino();
+      break;
+    case 14:
+      displayClockWithWeather();
+      break;
+    case 16:
+      displayClockWithTron();
+      break;
+    case 18:
+      displayClockWithLife();
+      break;
+    case 19:
+      displayClockWithDragonBall();
+      break;
+    case 30:
+      displayClockWithHomeAssistant();
+      break;
+    default:
+      displayStandardClock();
+      break;
+    }
+    clockWasShown = true;
 
     display.display();
 
