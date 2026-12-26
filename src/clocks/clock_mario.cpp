@@ -41,9 +41,6 @@ static void drawBigMario(int x, int y, bool facingRight, int frame);
 static MarioEnemy secondEnemy;
 static bool secondEnemyActive;
 
-// Coin counter (SMB1 style, resets on reboot)
-static uint16_t marioCoins = 0;
-
 // Encounter variation (forward declaration for abort check)
 enum EncounterVariation {
   ENCOUNTER_MARIO_VS_ENEMY,
@@ -126,25 +123,6 @@ void displayClockWithMario() {
   display.setCursor(date_x, 4);
   display.print(dateStr);
   drawMeridiemIndicator(110, 4, displayed_is_pm);
-
-  // SMB1-style coin counter (top-left, only when encounters enabled)
-  if (settings.marioIdleEncounters) {
-    // Mini coin icon (5x6 oval)
-    display.fillRect(1, 5, 4, 4, DISPLAY_WHITE);
-    display.drawPixel(2, 4, DISPLAY_WHITE);
-    display.drawPixel(3, 4, DISPLAY_WHITE);
-    display.drawPixel(2, 9, DISPLAY_WHITE);
-    display.drawPixel(3, 9, DISPLAY_WHITE);
-    display.drawPixel(2, 6, DISPLAY_BLACK);  // Center hole
-    display.drawPixel(3, 6, DISPLAY_BLACK);
-    display.drawPixel(2, 7, DISPLAY_BLACK);
-    display.drawPixel(3, 7, DISPLAY_BLACK);
-    // Counter: x00 format (2 digits, max 99)
-    char coinStr[5];
-    sprintf(coinStr, "x%02d", (int)(marioCoins % 100));
-    display.setCursor(6, 4);
-    display.print(coinStr);
-  }
 
   updateDigitBounce();
   drawTimeWithBounce();
@@ -453,8 +431,6 @@ static void spawnCoin(int digitIndex) {
       coins[i].vy = -2.5f * ENCOUNTER_TIME_SCALE;  // Pop upward
       coins[i].active = true;
       coins[i].frame = 0;
-      marioCoins++;
-      if (marioCoins > 99) marioCoins = 0;
       break;
     }
   }
@@ -763,7 +739,6 @@ void updateIdleEncounter() {
               marioStar.active = false;
               marioStarPowered = true;
               marioStarTimer = 50;  // ~0.8s of star power at 60fps
-              marioCoins += 5;
               mario_state = MARIO_ENCOUNTER_RETURNING;
               mario_facing_right = true;
             }
@@ -784,7 +759,6 @@ void updateIdleEncounter() {
             // Caught the mushroom!
             marioMushroom.active = false;
             marioGrowthTimer = 255;  // Stay big until off-screen
-            marioCoins += 3;
             mario_state = MARIO_ENCOUNTER_RETURNING;
             mario_facing_right = true;
           }
@@ -950,12 +924,10 @@ void updateIdleEncounter() {
             currentEnemy.animTimer = 30;  // Shell slides for ~30 frames
             shellSlideSpeed = 4.0f * ts;  // Fast shell slide to the right
             mario_state = MARIO_ENCOUNTER_SQUASH;
-            marioCoins++;
           } else {
             currentEnemy.state = ENEMY_SQUASHING;
             currentEnemy.animTimer = SQUASH_FRAMES;
             mario_state = MARIO_ENCOUNTER_SQUASH;
-            marioCoins++;
           }
         } else if (mario_jump_y >= 0) {
           mario_jump_y = 0;
