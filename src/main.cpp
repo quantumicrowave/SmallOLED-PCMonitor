@@ -221,8 +221,7 @@ void pollTouchTaps() {
 // Every style except Standard (1), Large (2) and Home Assistant moves between
 // minute changes.
 static bool isAnimatedClockStyle(uint8_t style) {
-  return isValidClockStyle(style) && style != 1 && style != 2 &&
-         (style != HA_STYLE_ID || settings.marioScreens);
+  return isValidClockStyle(style) && style != 1 && style != 2 && style != HA_STYLE_ID;
 }
 
 static void displayUpdateScreen() {

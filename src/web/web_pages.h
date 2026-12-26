@@ -868,7 +868,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
             <label class="check-row standalone" style="margin-top:0px">
               <input type="checkbox" name="marioScreens" id="marioScreens" %CHK_MARIOSCREENS%>
               <span class="check-box" aria-hidden="true"></span>
-              <span class="check-text"><strong>Mario theme</strong><span class="ct-hint">He walks the progress bars, takes a coin for every layer and track, and knocks new room readings into place.</span></span>
+              <span class="check-text"><strong>Mario theme</strong><span class="ct-hint">He walks the progress bars of the printer and now playing screens and takes a coin for every layer and track.</span></span>
             </label>
             <div class="grid-2" style="margin-top:18px">
               <div class="field" style="margin-bottom:0">

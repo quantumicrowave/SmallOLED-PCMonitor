@@ -13,7 +13,7 @@
 #include "../homeassistant/ha_config.h"
 
 // ========== Version ==========
-#define FIRMWARE_VERSION "2.1.0"
+#define FIRMWARE_VERSION "2.1.1"
 
 // ========== Settings Structure ========== 
 struct Settings {
@@ -156,7 +156,7 @@ struct Settings {
   HaConfig ha;
   bool printerAuto;             // Show the printer screen while something prints
   bool mediaAuto;               // Show the media screen while something plays
-  bool marioScreens;            // Mario theme on the three screens
+  bool marioScreens;            // Mario theme on the printer and media screens
   bool buttonStyles;            // Button steps through clock styles instead of screens
   uint16_t screenHold;          // Seconds a screen picked by hand stays (5-3600)
 };

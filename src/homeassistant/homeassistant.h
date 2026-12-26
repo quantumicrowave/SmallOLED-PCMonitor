@@ -12,7 +12,7 @@
 
 #include <Arduino.h>
 
-// Clock style ids of the three screens
+// Clock style ids of the Home Assistant screens
 #define HA_STYLE_ID 30
 #define PRINTER_STYLE_ID 31
 #define MEDIA_STYLE_ID 32
