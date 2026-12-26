@@ -16,7 +16,7 @@
 #include <math.h>
 #include <string.h>
 
-#define VALUE_Y 22
+#define VALUE_Y 25
 #define VALUE_SIZE 4      // 28 pixels tall
 #define HUMIDITY_SIZE 2   // 14 pixels, standing on the same line
 #define HUMIDITY_Y (VALUE_Y + 7 * (VALUE_SIZE - HUMIDITY_SIZE))
@@ -88,7 +88,6 @@ static void drawTopLine(const char* problem) {
       display.print(!ntpSynced ? "Syncing time..." : "Time Error");
     }
   }
-  drawTopRule();
 }
 
 void displayClockWithHomeAssistant() {

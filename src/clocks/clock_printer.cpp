@@ -59,7 +59,6 @@ static void drawMessage(const char* title, const char* text, int size, const cha
   display.setCursor(1, 2);
   display.print(title);
   drawCornerClock();
-  drawTopRule();
   centredText(SCREEN_WIDTH / 2, below ? 25 : 32, text, size);
   if (below) centredText(SCREEN_WIDTH / 2, 50, below);
 }
@@ -107,7 +106,6 @@ void displayPrinterScreen() {
     }
     drawCornerClock();
   }
-  drawTopRule();
 
   // --- The number, and what it means ---
   const char* note = nullptr;

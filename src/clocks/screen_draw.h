@@ -22,9 +22,8 @@ void drawMarquee(Marquee& m, int y, int width, const char* s, int size = 1);
 
 // "HH:MM" as the user likes it, with the blinking colon when `blink`
 void clockText(char* out, size_t size, const struct tm& t, bool blink);
-// Small clock in the top right corner, and the line below the top row
+// Small clock in the top right corner
 void drawCornerClock();
-void drawTopRule();
 
 // Digits of the panel font, `size` times enlarged, with a narrow decimal point.
 // Returns the x after the last column.

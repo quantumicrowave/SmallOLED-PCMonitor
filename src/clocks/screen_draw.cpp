@@ -70,8 +70,6 @@ void drawCornerClock() {
   rightText(SCREEN_WIDTH - 1, 2, s);
 }
 
-void drawTopRule() { display.drawFastHLine(0, 12, SCREEN_WIDTH, DISPLAY_WHITE); }
-
 // Advance of one character: five columns and a gap, the point two and a gap
 static int bigAdvance(char c, int size) { return (c == '.' ? 3 : 6) * size; }
 

@@ -37,7 +37,6 @@ void displayMediaScreen() {
   bool something = playing || !strcmp(m.state, "paused");
   const char* problem = haMediaConfigured() ? haStatusText(m.status) : "Set it in the web UI";
 
-  drawTopRule();
   if (!haMediaConfigured() || !fresh || m.status == HA_NO_ENTITY || !something) {
     display.setTextSize(1);
     display.setCursor(1, 2);
@@ -55,19 +54,22 @@ void displayMediaScreen() {
   }
 
   static Marquee title, artist;
-  drawMarquee(title, 18, SCREEN_WIDTH, m.title[0] ? m.title : "Unknown title", 2);
-  drawMarquee(artist, 38, SCREEN_WIDTH, m.artist);
+  drawMarquee(title, 20, SCREEN_WIDTH, m.title[0] ? m.title : "Unknown title", 2);
+  drawMarquee(artist, 40, SCREEN_WIDTH, m.artist);
 
   if (!(m.duration > 0)) return;
   float position = m.position;
   if (playing) position += (millis() - m.fetchedAt) / 1000.0f;
   if (position > m.duration) position = m.duration;
-  drawBar(0, 50, SCREEN_WIDTH, 4, position / m.duration);
+  // The bar sits between the two times. Its place follows from the longer one,
+  // the length of the track, so that it stays put while the position counts up.
   char s[16];
+  trackTime(s, sizeof(s), m.duration);
+  rightText(SCREEN_WIDTH - 1, 56, s);
+  int side = (int)strlen(s) * 6 + 5;
+  drawBar(side, 57, SCREEN_WIDTH - 2 * side, 5, position / m.duration);
   trackTime(s, sizeof(s), position);
   display.setTextSize(1);
-  display.setCursor(1, 57);
+  display.setCursor(1, 56);
   display.print(s);
-  trackTime(s, sizeof(s), m.duration);
-  rightText(SCREEN_WIDTH - 1, 57, s);
 }
