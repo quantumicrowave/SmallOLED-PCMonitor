@@ -97,15 +97,6 @@ int drawBigNumber(int x, int y, const char* s, int size) {
   return x - size;
 }
 
-void drawBlocks(int y, int h, float fraction) {
-  const int count = 21, pitch = 6;
-  for (int i = 0; i < count; i++) {
-    int x = 1 + i * pitch;
-    if ((i + 0.5f) / count < fraction) display.fillRect(x, y, pitch - 1, h, DISPLAY_WHITE);
-    else display.drawPixel(x + 2, y + h / 2, DISPLAY_WHITE);
-  }
-}
-
 void drawBar(int x, int y, int w, int h, float fraction) {
   if (!(fraction > 0)) fraction = 0;
   if (fraction > 1) fraction = 1;

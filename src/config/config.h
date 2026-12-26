@@ -13,7 +13,7 @@
 #include "../homeassistant/ha_config.h"
 
 // ========== Version ==========
-#define FIRMWARE_VERSION "2.3.0"
+#define FIRMWARE_VERSION "2.3.1"
 
 // ========== Settings Structure ========== 
 struct Settings {

@@ -62,7 +62,7 @@ void displayMediaScreen() {
   float position = m.position;
   if (playing) position += (millis() - m.fetchedAt) / 1000.0f;
   if (position > m.duration) position = m.duration;
-  drawBlocks(50, 4, position / m.duration);
+  drawBar(0, 50, SCREEN_WIDTH, 4, position / m.duration);
   char s[16];
   trackTime(s, sizeof(s), position);
   display.setTextSize(1);

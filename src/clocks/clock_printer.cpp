@@ -2,7 +2,7 @@
  * SmallOLED-PCMonitor - 3D printer screen (style 31)
  *
  * The time left of a Bambu Lab print in large digits, the time it will be
- * ready beside it and the progress as a row of blocks. The top line has the
+ * ready beside it and the progress as a bar. The top line has the
  * name of the job, taking turns with whatever else the printer is busy with.
  */
 
@@ -16,7 +16,7 @@
 #define TOP_W 93       // of the top line, up to the clock
 #define NUMBER_Y 20
 #define NUMBER_H 28
-#define BLOCKS_Y 56
+#define BAR_Y 56
 
 // Pausing and failing are what one wants to notice from across the room
 static void drawAlert(const char* s) {
@@ -138,5 +138,5 @@ void displayPrinterScreen() {
   }
   if (note) rightText(SCREEN_WIDTH - 1, NUMBER_Y + 4, note);
 
-  drawBlocks(BLOCKS_Y, 7, p.progress.valid ? p.progress.value / 100.0f : 0);
+  drawBar(0, BAR_Y, SCREEN_WIDTH, 7, p.progress.valid ? p.progress.value / 100.0f : 0);
 }

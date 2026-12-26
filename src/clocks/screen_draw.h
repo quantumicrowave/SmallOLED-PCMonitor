@@ -31,9 +31,6 @@ void drawTopRule();
 int bigNumberWidth(const char* s, int size);
 int drawBigNumber(int x, int y, const char* s, int size);
 
-// Progress as a row of blocks across the panel
-void drawBlocks(int y, int h, float fraction);
-
 void drawBar(int x, int y, int w, int h, float fraction);
 
 #endif // SCREEN_DRAW_H
