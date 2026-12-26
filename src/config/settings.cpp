@@ -402,6 +402,13 @@ void loadSettings() {
   settings.weatherUseFahrenheit = preferences.getBool("weatherF", false);
   settings.weatherLayout = preferences.getUChar("weatherLay", 0);
   if (settings.weatherLayout > 4) settings.weatherLayout = 0;
+  // Buffers stay empty when a key is missing
+  settings.ha = {};
+  preferences.getString("haHost", settings.ha.host, sizeof(settings.ha.host));
+  settings.ha.port = preferences.getUShort("haPort", HA_DEFAULT_PORT);
+  preferences.getString("haToken", settings.ha.token, sizeof(settings.ha.token));
+  preferences.getString("haTemp", settings.ha.tempEntity, sizeof(settings.ha.tempEntity));
+  preferences.getString("haHum", settings.ha.humEntity, sizeof(settings.ha.humEntity));
 
   bool brightnessSettingsSanitized = false;
   uint8_t sanitizedDisplayBrightness =
@@ -685,6 +692,11 @@ void saveSettings() {
   preferences.putFloat("weatherLon", settings.weatherLon);
   preferences.putBool("weatherF", settings.weatherUseFahrenheit);
   preferences.putUChar("weatherLay", settings.weatherLayout);
+  preferences.putString("haHost", settings.ha.host);
+  preferences.putUShort("haPort", settings.ha.port);
+  preferences.putString("haToken", settings.ha.token);
+  preferences.putString("haTemp", settings.ha.tempEntity);
+  preferences.putString("haHum", settings.ha.humEntity);
 
   // Save network configuration
   preferences.putString("deviceName", settings.deviceName);

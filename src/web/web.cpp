@@ -16,6 +16,7 @@
 #include "../timezones.h"
 #include "../viz/visualizer.h"
 #include "../weather/weather.h"
+#include "../homeassistant/homeassistant.h"
 #if GAMEPAD_ENABLED
 #include "../game/game_mode.h"
 #include "../game/game_common.h"
@@ -58,6 +59,11 @@ extern bool manualClockMode;
 // device's own page (or a non-browser client) can get these requests through.
 static bool fromOwnPage() {
  return server.header("X-SmallOLED") == "1";
+}
+
+static String haAddress() {
+ if (!settings.ha.host[0]) return "";
+ return "http://" + String(settings.ha.host) + ":" + String(settings.ha.port);
 }
 
 static bool rejectForeign(bool jsonBodyOk = false) {
@@ -253,6 +259,11 @@ void handleStatus() {
  WeatherData weather = getWeather();
  doc["weatherValid"] = weather.valid;
  if (weather.valid) doc["weatherAgeSeconds"] = (millis() - weather.fetchedAt) / 1000;
+ // Indexed by HaStatus
+ static const char* const HA_STATUS[] = {"waiting", "ok", "no_connection", "bad_token", "unknown_entity", "bad_reply"};
+ HaData home = getHaData();
+ doc["haStatus"] = haConfigured() ? HA_STATUS[home.status] : "not_configured";
+ if (home.hasData) doc["haAgeSeconds"] = (millis() - home.fetchedAt) / 1000;
 #if VIZ_DEBUG_FB
  doc["fps"] = measuredFps;
 #endif
@@ -705,6 +716,7 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "SEL_CLOCKSTYLE_14")) { out = String(settings.clockStyle == 14 ? "selected" : ""); return true; }
   if (!strcmp(n, "SEL_CLOCKSTYLE_18")) { out = String(settings.clockStyle == 18 ? "selected" : ""); return true; }
   if (!strcmp(n, "SEL_CLOCKSTYLE_19")) { out = String(settings.clockStyle == 19 ? "selected" : ""); return true; }
+  if (!strcmp(n, "SEL_CLOCKSTYLE_30")) { out = String(settings.clockStyle == 30 ? "selected" : ""); return true; }
   if (!strcmp(n, "DSP_CLOCKSTYLE_0")) { out = String(settings.clockStyle == 0 ? "block" : "none"); return true; }
   if (!strcmp(n, "V_MARIOBOUNCEHEIGHT")) { out = String(settings.marioBounceHeight); return true; }
   if (!strcmp(n, "F_MARIOBOUNCEHEIGHT")) { out = String(settings.marioBounceHeight / 10.0, 1); return true; }
@@ -787,6 +799,11 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "DSP_CLOCKSTYLE_18")) { out = String(settings.clockStyle == 18 ? "block" : "none"); return true; }
   if (!strcmp(n, "DSP_CLOCKSTYLE_19")) { out = String(settings.clockStyle == 19 ? "block" : "none"); return true; }
   if (!strcmp(n, "DSP_CLOCKSTYLE_14")) { out = String(settings.clockStyle == 14 ? "block" : "none"); return true; }
+  if (!strcmp(n, "DSP_CLOCKSTYLE_30")) { out = String(settings.clockStyle == 30 ? "block" : "none"); return true; }
+  if (!strcmp(n, "V_HAURL")) { out = haAddress(); return true; }
+  if (!strcmp(n, "V_HATEMP")) { out = settings.ha.tempEntity; return true; }
+  if (!strcmp(n, "V_HAHUM")) { out = settings.ha.humEntity; return true; }
+  if (!strcmp(n, "P_HATOKEN")) { out = settings.ha.token[0] ? "Saved - leave empty to keep it" : "Paste the token here"; return true; }
   if (!strcmp(n, "V_WEATHERLAT")) { out = weatherConfigured() ? String(settings.weatherLat, 4) : String(""); return true; }
   if (!strcmp(n, "V_WEATHERLON")) { out = weatherConfigured() ? String(settings.weatherLon, 4) : String(""); return true; }
   if (!strcmp(n, "CHK_WEATHERF")) { out = String(settings.weatherUseFahrenheit ? "checked" : ""); return true; }
@@ -1132,6 +1149,16 @@ void validateSettings() {
 }
 
 void handleSave() {
+ // Checked first so a typo is reported before anything has been changed
+ HaConfig ha = settings.ha;
+ if (server.hasArg("haUrl")) {
+ const char* err = haUpdateConfig(ha, server.arg("haUrl").c_str(), server.arg("haToken").c_str(),
+                                  server.arg("haTempEntity").c_str(), server.arg("haHumEntity").c_str());
+ if (err) {
+ server.send(400, "application/json", String("{\"success\":false,\"message\":\"") + err + "\"}");
+ return;
+ }
+ }
  if (server.hasArg("cycleConfig")) {
  String cycle = server.arg("cycleConfig");
  CycleEntry checkedCycle[CYCLE_COUNT];
@@ -1470,6 +1497,10 @@ void handleSave() {
  settings.weatherUseFahrenheit = server.hasArg("weatherFahrenheit");
  if (server.hasArg("weatherLayout")) settings.weatherLayout = server.arg("weatherLayout").toInt();
  weatherSettingsChanged();
+ }
+ if (memcmp(&ha, &settings.ha, sizeof(ha))) {
+ settings.ha = ha;
+ haSettingsChanged();
  }
  if (server.hasArg("lifeClockPos")) {
  settings.lifeClockPos = server.arg("lifeClockPos").toInt();
@@ -1866,6 +1897,11 @@ void handleExportConfig() {
  json += "\"weatherLon\":" + String(settings.weatherLon, 4) + ",";
  json += "\"weatherUseFahrenheit\":" + String(settings.weatherUseFahrenheit ? "true" : "false") + ",";
  json += "\"weatherLayout\":" + String(settings.weatherLayout) + ",";
+ // The access token is left out on purpose: this endpoint is open to anyone on
+ // the network and the file gets passed around.
+ json += "\"haUrl\":\"" + haAddress() + "\",";
+ json += "\"haTempEntity\":\"" + String(settings.ha.tempEntity) + "\",";
+ json += "\"haHumEntity\":\"" + String(settings.ha.humEntity) + "\",";
  json += "\"tronShowGrid\":" + String(settings.tronShowGrid ? "true" : "false") + ",";
  json += "\"tronShowBorder\":" + String(settings.tronShowBorder ? "true" : "false") + ",";
  json += "\"vizPeakDots\":" + String(settings.vizPeakDots ? "true" : "false") + ",";
@@ -2035,6 +2071,24 @@ void handleImportConfig() {
  return;
  }
 
+ // An exported file has no token: the saved one stays when the address is the
+ // same, and is dropped when the file points somewhere else.
+ HaConfig ha = settings.ha;
+ if (doc["haUrl"].is<const char*>()) {
+ const char* url = doc["haUrl"];
+ char host[sizeof(ha.host)];
+ uint16_t port;
+ const char* err = haParseAddress(url, host, sizeof(host), &port);
+ if (!err) {
+ if (strcmp(host, ha.host) || port != ha.port) ha.token[0] = '\0';
+ err = haUpdateConfig(ha, url, doc["haToken"] | "", doc["haTempEntity"] | "", doc["haHumEntity"] | "");
+ }
+ if (err) {
+ server.send(400, "application/json", String("{\"success\":false,\"message\":\"") + err + "\"}");
+ return;
+ }
+ }
+
  // Import clock settings
  if (!doc["cycleConfig"].isNull()) {
  const char* cycle = doc["cycleConfig"];
@@ -2186,6 +2240,10 @@ void handleImportConfig() {
  if (!doc["weatherUseFahrenheit"].isNull()) settings.weatherUseFahrenheit = doc["weatherUseFahrenheit"];
  if (!doc["weatherLayout"].isNull()) settings.weatherLayout = doc["weatherLayout"];
  weatherSettingsChanged();
+ if (memcmp(&ha, &settings.ha, sizeof(ha))) {
+ settings.ha = ha;
+ haSettingsChanged();
+ }
  if (!doc["tronShowGrid"].isNull()) settings.tronShowGrid = doc["tronShowGrid"];
  if (!doc["tronShowBorder"].isNull()) settings.tronShowBorder = doc["tronShowBorder"];
  if (!doc["vizPeakDots"].isNull()) settings.vizPeakDots = doc["vizPeakDots"];

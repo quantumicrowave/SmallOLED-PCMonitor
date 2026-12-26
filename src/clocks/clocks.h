@@ -137,6 +137,9 @@ void resetDinoAnimation();
 // ========== Weather Clock ==========
 void displayClockWithWeather();
 
+// ========== Home Assistant Clock ==========
+void displayClockWithHomeAssistant();
+
 // ========== Game of Life Clock ==========
 void displayClockWithLife();
 void resetLifeAnimation();

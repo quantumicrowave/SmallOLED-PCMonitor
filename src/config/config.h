@@ -10,6 +10,7 @@
 
 #include <Arduino.h>
 #include "user_config.h"
+#include "../homeassistant/ha_config.h"
 
 // ========== Version ==========
 #define FIRMWARE_VERSION "1.9.1"
@@ -55,7 +56,7 @@ struct MetricData {
 // ========== Settings Structure ========== 
 struct Settings {
   // Clock settings
-  uint8_t clockStyle;       // 0=Mario, 1=Standard, 2=Large, 3=Space Invader, 4=Space Ship, 5=Pong, 6=Pac-Man, 7=Snake, 8=Tetris, 9=Custom rotation, 10=Asteroids, 11=Dino Runner, 16=TRON, 18=Game of Life, 19=Dragon Ball
+  uint8_t clockStyle;       // 0=Mario, 1=Standard, 2=Large, 3=Space Invader, 4=Space Ship, 5=Pong, 6=Pac-Man, 7=Snake, 8=Tetris, 9=Custom rotation, 10=Asteroids, 11=Dino Runner, 16=TRON, 18=Game of Life, 19=Dragon Ball, 30=Home Assistant
   char cycleConfig[128];    // Ordered style:seconds pairs used by style 9; 0 seconds disables
   int16_t gmtOffset;        // GMT offset in minutes (deprecated, kept for migration)
   bool daylightSaving;      // DST enabled (deprecated, kept for migration)
@@ -213,6 +214,9 @@ struct Settings {
   bool weatherUseFahrenheit;    // false = Celsius (and km/h)
   uint8_t weatherLayout;        // 0=Classic; forecast on the right: 1=day rows, 2=day columns, 3=next 12 hours, 4=tomorrow
 
+  // Home Assistant clock (style 30)
+  HaConfig ha;
+
   // Metric configuration arrays
   char metricLabels[MAX_METRICS][METRIC_NAME_LEN];
   char metricNames[MAX_METRICS][METRIC_NAME_LEN];
@@ -242,6 +246,10 @@ DisplayMode currentDisplayMode();
 // Selectable clock style ids (sparse - see CLOCK_STYLES in main.cpp).
 bool isValidClockStyle(uint8_t id);
 uint8_t nextClockStyle(uint8_t current);
+// False for a style that has nothing to show until the user sets it up.
+bool clockStyleReady(uint8_t id);
+// True when the style is the selected clock or an enabled entry of the rotation.
+bool clockStyleInUse(uint8_t id);
 
 // ========== Mario Clock Types ==========
 enum MarioState {

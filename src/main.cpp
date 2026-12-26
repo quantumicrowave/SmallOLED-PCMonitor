@@ -118,6 +118,7 @@ int getOptimalRefreshRate();
 #include "network/network.h"
 #include "web/web.h"
 #include "weather/weather.h"
+#include "homeassistant/homeassistant.h"
 
 
 // ========== Helper Functions ==========
@@ -169,8 +170,9 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
 // Selectable clock styles, in the order the touch button walks them. Ids match
 // AnimatedPixelClock so a style ported later keeps the same number on both
 // devices; 4 is a legacy alias for 3 and 12, 13, 15 and 17 are that project's
-// styles we have not ported, so neither appears here.
-const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19};
+// styles we have not ported, so neither appears here. 30 (Home Assistant) is
+// ours, numbered clear of the ids that project is likely to use next.
+const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19, 30};
 const uint8_t CLOCK_STYLE_COUNT = sizeof(CLOCK_STYLES) / sizeof(CLOCK_STYLES[0]);
 
 bool isValidClockStyle(uint8_t id) {
@@ -179,14 +181,19 @@ bool isValidClockStyle(uint8_t id) {
   return false;
 }
 
-// Weather is skipped until a location is set, it has nothing to show before.
+// Weather needs a location and Home Assistant a server before they can show
+// anything, so the touch button and the rotation skip them until then.
+bool clockStyleReady(uint8_t id) {
+  if (id == WEATHER_STYLE_ID) return weatherConfigured();
+  if (id == HA_STYLE_ID) return haConfigured();
+  return true;
+}
+
 uint8_t nextClockStyle(uint8_t current) {
   for (uint8_t i = 0; i < CLOCK_STYLE_COUNT; i++) {
     if (CLOCK_STYLES[i] != current) continue;
-    uint8_t next = CLOCK_STYLES[(i + 1) % CLOCK_STYLE_COUNT];
-    if (next == WEATHER_STYLE_ID && !weatherConfigured())
-      next = CLOCK_STYLES[(i + 2) % CLOCK_STYLE_COUNT];
-    return next;
+    do i = (i + 1) % CLOCK_STYLE_COUNT; while (!clockStyleReady(CLOCK_STYLES[i]));
+    return CLOCK_STYLES[i];
   }
   return CLOCK_STYLES[0];
 }
@@ -325,9 +332,10 @@ DisplayMode currentDisplayMode() {
   return MODE_CLOCK;
 }
 
-// Every style except Standard (1) and Large (2) moves between minute changes.
+// Every style except Standard (1), Large (2) and Home Assistant moves between
+// minute changes.
 static bool isAnimatedClockStyle(uint8_t style) {
-  return isValidClockStyle(style) && style != 1 && style != 2;
+  return isValidClockStyle(style) && style != 1 && style != 2 && style != HA_STYLE_ID;
 }
 
 // Returns optimal refresh rate in Hz based on current display mode
@@ -376,7 +384,7 @@ int getOptimalRefreshRate() {
     if (isAnimatedClockStyle(settings.clockStyle)) {
       return 20; // 20 Hz keeps character movement smooth
     } else {
-      // Static clocks (Standard, Large)
+      // Static clocks (Standard, Large, Home Assistant)
       return 2; // 2 Hz is plenty for clock that updates once/second
     }
   } else {
@@ -389,6 +397,16 @@ int getOptimalRefreshRate() {
 // The rotation is a list of style:seconds pairs the user orders in the web UI,
 // so durations are elapsed time rather than wall-clock 5-minute blocks.
 #include "clocks/cycle_config.h"
+
+bool clockStyleInUse(uint8_t id) {
+  if (settings.clockStyle == id) return true;
+  if (settings.clockStyle != 9) return false;
+  CycleEntry entries[CYCLE_COUNT];
+  if (!parseCycleConfig(settings.cycleConfig, entries)) return true;
+  for (unsigned i = 0; i < CYCLE_COUNT; ++i)
+    if (entries[i].style == id && entries[i].seconds) return true;
+  return false;
+}
 
 // Animated clocks fire their minute-change animation at :56 and it runs on into
 // the next minute, so switching the instant a duration expires clipped the
@@ -425,10 +443,10 @@ void cycleClockScreens() {
         started = now;
     }
 
-    // Skip disabled entries, and weather until a location is set.
+    // Skip disabled entries and styles that are not set up yet.
     // parseCycleConfig guarantees at least one is enabled.
     for (unsigned n = 0; n < CYCLE_COUNT && (!entries[index].seconds ||
-         (entries[index].style == WEATHER_STYLE_ID && !weatherConfigured())); ++n) {
+         !clockStyleReady(entries[index].style)); ++n) {
         index = (index + 1) % CYCLE_COUNT;
         started = now;
     }
@@ -454,6 +472,7 @@ void cycleClockScreens() {
         case 16: displayClockWithTron(); break;
         case 18: displayClockWithLife(); break;
         case 19: displayClockWithDragonBall(); break;
+        case 30: displayClockWithHomeAssistant(); break;
     }
 }
 
@@ -594,6 +613,7 @@ void loop() {
   server.handleClient();
 
   weatherLoop();
+  haLoop();
 
   // Handle UDP packets - always process to track PC online status accurately
   handleUDP();
@@ -742,6 +762,9 @@ void loop() {
         break;
       case 19:
         displayClockWithDragonBall();
+        break;
+      case 30:
+        displayClockWithHomeAssistant();
         break;
       default:
         displayStandardClock();

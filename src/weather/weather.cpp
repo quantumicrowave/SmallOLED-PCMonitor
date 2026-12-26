@@ -14,7 +14,6 @@
 #include <WiFi.h>
 
 #include "../config/config.h"
-#include "../clocks/cycle_config.h"
 
 #define WEATHER_FETCH_INTERVAL_MS (10UL * 60UL * 1000UL)
 #define WEATHER_RETRY_INTERVAL_MS (60UL * 1000UL)
@@ -40,16 +39,6 @@ bool weatherConfigured() {
 
 bool weatherFailed() {
   return lastFetchFailed && !getWeather().valid;
-}
-
-static bool weatherOnScreen() {
-  if (settings.clockStyle == WEATHER_STYLE_ID) return true;
-  if (settings.clockStyle != 9) return false;
-  CycleEntry entries[CYCLE_COUNT];
-  if (!parseCycleConfig(settings.cycleConfig, entries)) return true;
-  for (unsigned i = 0; i < CYCLE_COUNT; ++i)
-    if (entries[i].style == WEATHER_STYLE_ID && entries[i].seconds) return true;
-  return false;
 }
 
 WeatherData getWeather() {
@@ -194,7 +183,7 @@ void weatherLoop() {
     waitMs = 0;
   }
   if (now - waitFromMs < waitMs) return;
-  if (!weatherConfigured() || !weatherOnScreen() || WiFi.status() != WL_CONNECTED) {
+  if (!weatherConfigured() || !clockStyleInUse(WEATHER_STYLE_ID) || WiFi.status() != WL_CONNECTED) {
     waitFromMs = now;
     waitMs = WEATHER_IDLE_POLL_MS;
     return;

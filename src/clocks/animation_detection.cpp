@@ -83,6 +83,6 @@ bool isAnimationActive() {
     return true;
   }
 
-  // Standard and Large clocks (clockStyle 1 & 2) have no animations
+  // Standard, Large and Home Assistant clocks (clockStyle 1, 2 & 30) have no animations
   return false;
 }
