@@ -35,10 +35,10 @@ struct Settings {
   bool boostAnimationRefresh;  // Enable 40 Hz boost during animations
   uint8_t displayBrightness;   // Display brightness 0-255 (default: 255)
 
-  // Scheduled dimming (night mode)
-  bool enableScheduledDimming;  // Enable time-based automatic dimming
-  uint8_t dimStartHour;         // Hour to start dimming (0-23)
-  uint8_t dimEndHour;           // Hour to end dimming (0-23)
+  // Night mode: dimmed during these hours, off once all lights in ha.lightEntities are off
+  bool nightEnabled;
+  uint16_t nightStart;          // Minutes since midnight
+  uint16_t nightEnd;            // Same as nightStart: never
   uint8_t dimBrightness;        // Brightness level during dim period (0-255)
 
   // LED Night Light settings
@@ -157,9 +157,6 @@ struct Settings {
   bool marioScreens;            // Mario theme on the three screens
   bool buttonStyles;            // Button steps through clock styles instead of screens
   uint16_t screenHold;          // Seconds a screen picked by hand stays (5-3600)
-  bool sleepEnabled;            // Display off during sleep hours while the lights are off
-  uint16_t sleepStart;          // Minutes since midnight
-  uint16_t sleepEnd;
 };
 
 // Selectable clock style ids (sparse - see CLOCK_STYLES in main.cpp).

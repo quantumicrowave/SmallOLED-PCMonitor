@@ -34,6 +34,17 @@ void sanitizeBrightnessSettings() {
   settings.dimBrightness = sanitizeBrightnessValue(settings.dimBrightness);
 }
 
+void setNightFromLegacy(bool dimOn, uint8_t dimStart, uint8_t dimEnd, bool sleepOn,
+                        uint16_t sleepStart, uint16_t sleepEnd) {
+  settings.nightEnabled = dimOn || sleepOn;
+  settings.nightStart = sleepOn ? sleepStart : dimStart % 24 * 60;
+  settings.nightEnd = sleepOn ? sleepEnd : dimEnd % 24 * 60;
+  // Sleep on its own never dimmed: full brightness with the lights on, and off
+  // by the clock alone without any lights
+  if (sleepOn && !settings.ha.lightEntities[0]) settings.dimBrightness = sanitizeBrightnessValue(0);
+  else if (sleepOn && !dimOn) settings.dimBrightness = settings.displayBrightness;
+}
+
 void loadSettings() {
   // Try to open preferences namespace (create if doesn't exist)
   if (!preferences.begin("pcmonitor",
@@ -58,9 +69,9 @@ void loadSettings() {
 #if TOUCH_BUTTON_ENABLED
     settings.touchButtonPin = TOUCH_BUTTON_PIN;
 #endif
-    settings.enableScheduledDimming = false;
-    settings.dimStartHour = 22;
-    settings.dimEndHour = 7;
+    settings.nightEnabled = false;
+    settings.nightStart = 23 * 60;
+    settings.nightEnd = 7 * 60;
     settings.dimBrightness = sanitizeBrightnessValue(50);
     settings.marioBounceHeight = 35; // Default: 3.5 (35 = 3.5 in tenths)
     settings.marioBounceSpeed = 6;   // Default: 0.6 (6 = 0.6 in tenths)
@@ -97,9 +108,6 @@ void loadSettings() {
     preferences.putUChar("refreshHz", 10);    // Default: 10 Hz
     preferences.putBool("boostAnim", true);   // Default: Enable animation boost
     preferences.putUChar("brightness", sanitizeBrightnessValue(255));
-    preferences.putBool("schedDim", false);
-    preferences.putUChar("dimStart", 22);
-    preferences.putUChar("dimEnd", 7);
     preferences.putUChar("dimBright", sanitizeBrightnessValue(50));
     preferences.putUChar("marioBnceH", 35);   // Default: 3.5
     preferences.putUChar("marioBnceS", 6);    // Default: 0.6
@@ -207,12 +215,6 @@ void loadSettings() {
       preferences.getBool("boostAnim", true); // Default: Enable
   settings.displayBrightness =
       preferences.getUChar("brightness", 255); // Default: 255 (max)
-  settings.enableScheduledDimming =
-      preferences.getBool("schedDim", false); // Default: Disabled
-  settings.dimStartHour =
-      preferences.getUChar("dimStart", 22); // Default: 10 PM
-  settings.dimEndHour =
-      preferences.getUChar("dimEnd", 7); // Default: 7 AM
   settings.dimBrightness =
       preferences.getUChar("dimBright", 50); // Default: ~20% (50/255)
 #if LED_PWM_ENABLED
@@ -354,9 +356,16 @@ void loadSettings() {
   settings.marioScreens = preferences.getBool("marioScreens", true);
   settings.buttonStyles = preferences.getBool("buttonStyles", false);
   settings.screenHold = preferences.getUShort("screenHold", 120);
-  settings.sleepEnabled = preferences.getBool("sleepOn", false);
-  settings.sleepStart = preferences.getUShort("sleepStart", 23 * 60);
-  settings.sleepEnd = preferences.getUShort("sleepEnd", 7 * 60);
+  if (preferences.isKey("nightOn")) {
+    settings.nightEnabled = preferences.getBool("nightOn", false);
+    settings.nightStart = preferences.getUShort("nightStart", 23 * 60);
+    settings.nightEnd = preferences.getUShort("nightEnd", 7 * 60);
+  } else {
+    setNightFromLegacy(preferences.getBool("schedDim", false), preferences.getUChar("dimStart", 23),
+                       preferences.getUChar("dimEnd", 7), preferences.getBool("sleepOn", false),
+                       preferences.getUShort("sleepStart", 23 * 60),
+                       preferences.getUShort("sleepEnd", 7 * 60));
+  }
 
   bool brightnessSettingsSanitized = false;
   uint8_t sanitizedDisplayBrightness =
@@ -446,9 +455,6 @@ void saveSettings() {
   preferences.putUChar("refreshHz", settings.refreshRateHz);
   preferences.putBool("boostAnim", settings.boostAnimationRefresh);
   preferences.putUChar("brightness", settings.displayBrightness);
-  preferences.putBool("schedDim", settings.enableScheduledDimming);
-  preferences.putUChar("dimStart", settings.dimStartHour);
-  preferences.putUChar("dimEnd", settings.dimEndHour);
   preferences.putUChar("dimBright", settings.dimBrightness);
 #if LED_PWM_ENABLED
   preferences.putBool("ledEnabled", settings.ledEnabled);
@@ -531,9 +537,9 @@ void saveSettings() {
   preferences.putBool("marioScreens", settings.marioScreens);
   preferences.putBool("buttonStyles", settings.buttonStyles);
   preferences.putUShort("screenHold", settings.screenHold);
-  preferences.putBool("sleepOn", settings.sleepEnabled);
-  preferences.putUShort("sleepStart", settings.sleepStart);
-  preferences.putUShort("sleepEnd", settings.sleepEnd);
+  preferences.putBool("nightOn", settings.nightEnabled);
+  preferences.putUShort("nightStart", settings.nightStart);
+  preferences.putUShort("nightEnd", settings.nightEnd);
 
   // Save network configuration
   preferences.putString("deviceName", settings.deviceName);

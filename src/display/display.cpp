@@ -8,6 +8,7 @@
 #include "display.h"
 #include "../config/config.h"
 #include "../config/settings.h"
+#include "../homeassistant/ha_parse.h"
 #include "../screens/screens.h"
 #include <time.h>
 
@@ -105,7 +106,7 @@ static bool resolveScheduledBrightness(uint8_t &targetBrightness,
     return true;
   }
 
-  if (!settings.enableScheduledDimming) {
+  if (!settings.nightEnabled) {
     return true;
   }
 
@@ -116,17 +117,8 @@ static bool resolveScheduledBrightness(uint8_t &targetBrightness,
     return false;
   }
 
-  const uint8_t currentHour = timeinfo.tm_hour;
-
-  if (settings.dimStartHour == settings.dimEndHour) {
-    isDimPeriod = false;
-  } else if (settings.dimStartHour < settings.dimEndHour) {
-    isDimPeriod =
-        (currentHour >= settings.dimStartHour && currentHour < settings.dimEndHour);
-  } else {
-    isDimPeriod =
-        (currentHour >= settings.dimStartHour || currentHour < settings.dimEndHour);
-  }
+  isDimPeriod = haInWindow(timeinfo.tm_hour * 60 + timeinfo.tm_min, settings.nightStart,
+                           settings.nightEnd);
 
   targetBrightness = sanitizeBrightnessValue(
       isDimPeriod ? settings.dimBrightness : settings.displayBrightness);

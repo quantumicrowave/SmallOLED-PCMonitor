@@ -144,9 +144,9 @@ inline int64_t haParseTime(const char* s) {
 }
 
 // True inside [start, end), in minutes since midnight. The span may cross
-// midnight; equal times mean the whole day.
+// midnight; equal times mean never.
 inline bool haInWindow(int now, int start, int end) {
-  if (start == end) return true;
+  if (start == end) return false;
   return start < end ? now >= start && now < end : now >= start || now < end;
 }
 

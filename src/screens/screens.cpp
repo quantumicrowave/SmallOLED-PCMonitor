@@ -70,20 +70,20 @@ static void watchMedia() {
 bool printerBusy() { return printing || printDone; }
 bool mediaPlaying() { return playing; }
 
-// ---------- Sleep ----------
+// ---------- Night mode: off while the lights are off ----------
 
 bool sleepWindowOpen() { return windowOpen; }
 bool sleepActive() { return asleep; }
 
 static void watchSleep() {
   struct tm t;
-  bool open = settings.sleepEnabled && peekLocalTime(&t) &&
-              haInWindow(t.tm_hour * 60 + t.tm_min, settings.sleepStart, settings.sleepEnd);
+  bool open = settings.nightEnabled && peekLocalTime(&t) &&
+              haInWindow(t.tm_hour * 60 + t.tm_min, settings.nightStart, settings.nightEnd);
   if (open && !windowOpen) windowOpenedAt = millis();
   windowOpen = open;
 
-  bool sleep = open;
-  if (open && settings.ha.lightEntities[0]) {
+  bool sleep = false;  // without lights, night mode only dims
+  if (open && haLightsReady(settings.ha)) {
     // Only an answer from this night counts, not the last one of the previous.
     // When Home Assistant stops answering, the lights stay as last seen.
     HaLights l = getHaLights();

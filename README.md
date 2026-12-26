@@ -14,7 +14,7 @@ This is a fork of [Keralots/SmallOLED-PCMonitor](https://github.com/Keralots/Sma
 - **Now playing**: title, artist and position of any media player. Appears by itself while something plays. With a print running too, the two take turns.
 - **Mario theme** (can be switched off): the character of the Mario clock walks the progress bars, takes a coin for every layer and track, and knocks new room readings into place.
 
-It also turns the display off during sleep hours, but only while your lights are off.
+**Night mode** (Display page) dims the display during the hours you set while a light is on, and turns it off once all the lights you list are off.
 
 ## Setup
 
@@ -30,7 +30,7 @@ Only plain `http` on the local network is supported, so the token crosses your n
 | Room | 30 s |
 | Printer | 10 s |
 | Media player | 4 s |
-| Lights | 5 s, during sleep hours only |
+| Lights | 5 s, at night only |
 
 ## Button
 
@@ -63,7 +63,7 @@ If `smalloled.local` does not resolve in Home Assistant, use the device's IP add
 | `/api/clock/style?id=<id>` | Switch the clock |
 | `/api/display/on`, `/api/display/off` | Display power |
 | `/api/display/brightness?value=0-100` | Brightness |
-| `/api/status` | State as JSON, including `screen`, `sleepHours`, `sleeping` and the connection state of each group |
+| `/api/status` | State as JSON, including `screen`, `sleepHours` (night mode is on now), `sleeping` (off because the lights are) and the connection state of each group |
 
 All are GET requests without a login, for use on your own network. Clock style ids are those of the original plus `30` room, `31` 3D printer and `32` now playing.
 

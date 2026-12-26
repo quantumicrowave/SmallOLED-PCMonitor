@@ -763,21 +763,21 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
           </div>
 
           <div class="card">
-            <h2 class="card-title">Night mode</h2>
+            <h2 class="card-title">Night mode <span class="tag" id="haLightsTag"></span></h2>
             <label class="check-row standalone">
-              <input type="checkbox" name="enableScheduledDimming" id="enableScheduledDimming" %CHK_ENABLESCHEDULEDDIMMING%>
+              <input type="checkbox" name="nightEnabled" id="nightEnabled" %CHK_NIGHTENABLED%>
               <span class="check-box" aria-hidden="true"></span>
-              <span class="check-text"><strong>Scheduled dimming</strong><span class="ct-hint">Automatically dim the panel during set hours.</span></span>
+              <span class="check-text"><strong>Dim at night, off when the lights are off</strong><span class="ct-hint">Dimmed during these hours while a light is on. Once all of them are off the display goes off too, and returns within seconds of one being switched on.</span></span>
             </label>
-            <div class="subcard" id="nightFields" style="display:%DSP_ENABLESCHEDULEDDIMMING%">
+            <div class="subcard" id="nightFields">
               <div class="grid-2">
                 <div class="field" style="margin-bottom:0">
-                  <label class="field-label" for="dimStartHour">Dim from</label>
-                  <div class="select-wrap"><select name="dimStartHour" id="dimStartHour">%OPT_DIMSTART%</select></div>
+                  <label class="field-label" for="nightStart">From</label>
+                  <input type="time" name="nightStart" id="nightStart" value="%V_NIGHTSTART%">
                 </div>
                 <div class="field" style="margin-bottom:0">
-                  <label class="field-label" for="dimEndHour">Until</label>
-                  <div class="select-wrap"><select name="dimEndHour" id="dimEndHour">%OPT_DIMEND%</select></div>
+                  <label class="field-label" for="nightEnd">Until</label>
+                  <input type="time" name="nightEnd" id="nightEnd" value="%V_NIGHTEND%">
                 </div>
               </div>
               <div class="field" style="margin:18px 0 0">
@@ -787,6 +787,11 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                   <span class="range-val" data-for="dimBrightness">%PCT_DIMBRIGHTNESS%%</span>
                 </div>
                 <p class="field-hint">%HELP_DIMBRIGHT%</p>
+              </div>
+              <div class="field" style="margin:18px 0 0">
+                <label class="field-label" for="haLightEntities">Home Assistant lights</label>
+                <input type="text" name="haLightEntities" id="haLightEntities" maxlength="199" placeholder="light.bedroom, light.desk" autocapitalize="off" spellcheck="false" value="%V_HALIGHTS%">
+                <p class="field-hint">Separate several with commas, or use a light group. Leave empty to only dim. Needs the connection on the Home Assistant page.</p>
               </div>
             </div>
           </div>
@@ -798,7 +803,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
         <section class="page" data-page="ha">
           <div class="page-header">
             <h1 class="page-h1">Home Assistant</h1>
-            <p class="page-lede">Room sensors, a 3D printer and a media player, read from your own Home Assistant. Leave out what you do not use.</p>
+            <p class="page-lede">Room sensors, a 3D printer and a media player, read from your own Home Assistant. Leave out what you do not use. The lights for night mode are on the Display page.</p>
           </div>
 
           <div class="card">
@@ -881,30 +886,6 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
               </div>
             </div>
             <p class="field-hint">Applies to the touch sensor and to any button in Home Assistant whose automation opens <code>http://<span id="haBtnHost">%V_DEVICENAME%.local</span>/api/screen/next</code>. <button type="button" class="btn" id="haNextBtn" style="margin-left:6px">Try a press</button></p>
-          </div>
-
-          <div class="card">
-            <h2 class="card-title">Sleep <span class="tag" id="haLightsTag"></span></h2>
-            <label class="check-row standalone" style="margin-top:0px">
-              <input type="checkbox" name="sleepEnabled" id="sleepEnabled" %CHK_SLEEPENABLED%>
-              <span class="check-box" aria-hidden="true"></span>
-              <span class="check-text"><strong>Turn the display off at night</strong><span class="ct-hint">During these hours, and only while the lights below are off. Switching one on brings the display back within seconds.</span></span>
-            </label>
-            <div class="grid-2" style="margin-top:18px">
-              <div class="field" style="margin-bottom:0">
-                <label class="field-label" for="sleepStart">From</label>
-                <input type="time" name="sleepStart" id="sleepStart" value="%V_SLEEPSTART%">
-              </div>
-              <div class="field" style="margin-bottom:0">
-                <label class="field-label" for="sleepEnd">Until</label>
-                <input type="time" name="sleepEnd" id="sleepEnd" value="%V_SLEEPEND%">
-              </div>
-            </div>
-            <div class="field" style="margin-top:18px;margin-bottom:0">
-              <label class="field-label" for="haLightEntities">Lights</label>
-              <input type="text" name="haLightEntities" id="haLightEntities" maxlength="199" placeholder="light.bedroom, light.desk" autocapitalize="off" spellcheck="false" value="%V_HALIGHTS%">
-              <p class="field-hint">Separate several with commas, or use a light group. All of them must be off. Without any, the hours alone decide. A press of the button wakes the display for 10 seconds.</p>
-            </div>
           </div>
         </section>
 
@@ -1142,7 +1123,7 @@ $$('input[type="range"]').forEach(function (inp) { fmtRange(inp); inp.addEventLi
 var ledSlider = $('#ledBrightness'), ledTimer = null;
 if (ledSlider) ledSlider.addEventListener('input', function () { clearTimeout(ledTimer); ledTimer = setTimeout(function () { fetch('/api/led/brightness?raw=1&save=0&value=' + ledSlider.value).catch(function () {}); }, 120); });
 function toggle(el, on) { if (el) el.style.display = on ? '' : 'none'; }
-var nightChk = $('#enableScheduledDimming');
+var nightChk = $('#nightEnabled');
 if (nightChk) { var fn = function () { toggle($('#nightFields'), nightChk.checked); }; nightChk.addEventListener('change', fn); fn(); }
 var staticSel = $('#useStaticIP');
 if (staticSel) { var fs = function () { toggle($('#staticFields'), staticSel.value === '1'); }; staticSel.addEventListener('change', fs); fs(); }
@@ -1187,11 +1168,11 @@ $('#haNoteLink').addEventListener('click', function (e) { e.preventDefault(); sh
 $('#haNextBtn').addEventListener('click', function () { fetch('/api/screen/next').then(refreshHa).catch(function () {}); });
 var HA_TEXT = { not_configured: 'not set up', waiting: 'waiting', ok: 'connected', no_connection: 'no connection', bad_token: 'token rejected', unknown_entity: 'entity not found', bad_reply: 'bad reply' };
 function refreshHa() {
-if (!$('[data-page="ha"]').classList.contains('active')) return;
+if (!$('.page.active[data-page="ha"], .page.active[data-page="display"]')) return;
 fetch('/api/status').then(function (r) { return r.json(); }).then(function (d) {
 [['Room', d.haStatus], ['Printer', d.haPrinterStatus], ['Media', d.haMediaStatus], ['Lights', d.haLightsStatus]].forEach(function (x) {
 var t = HA_TEXT[x[1]] || '';
-if (x[0] === 'Lights' && x[1] === 'waiting' && !d.sleepHours) t = 'checked during sleep hours';
+if (x[0] === 'Lights' && x[1] === 'waiting' && !d.sleepHours) t = 'checked at night';
 $('#ha' + x[0] + 'Tag').textContent = t;
 });
 }).catch(function () {});

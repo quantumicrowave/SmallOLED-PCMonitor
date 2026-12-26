@@ -474,17 +474,8 @@ static bool resolvePlaceholder(const char* n, String& out) {
   }
   if (!strcmp(n, "HELP_DIMBRIGHT")) {
     out = isZeroBrightnessAllowed()
-        ? "Brightness level during scheduled dim period. Set to 0% for a fully dark screen, then tap the touch button to wake it for 10 seconds."
-        : "Brightness level during scheduled dim period. This build has no touch button, so the minimum brightness is 1%.";
-    return true;
-  }
-
-  // --- Scheduled-dimming hour dropdowns ---
-  if (!strcmp(n, "OPT_DIMSTART") || !strcmp(n, "OPT_DIMEND")) {
-    uint8_t selHour = (!strcmp(n, "OPT_DIMSTART")) ? settings.dimStartHour : settings.dimEndHour;
-    for (int i = 0; i < 24; i++) {
-      out += "<option value=\"" + String(i) + "\"" + (selHour == i ? " selected" : "") + ">" + String(i) + ":00</option>";
-    }
+        ? "At 0% the display is off all night, lights or not. A press of the button wakes it for 10 seconds."
+        : "This build has no touch button, so the minimum brightness is 1%.";
     return true;
   }
 
@@ -662,9 +653,9 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "SEL_BUTTONSTYLES_0")) { out = settings.buttonStyles ? "" : "selected"; return true; }
   if (!strcmp(n, "SEL_BUTTONSTYLES_1")) { out = settings.buttonStyles ? "selected" : ""; return true; }
   if (!strcmp(n, "V_SCREENHOLD")) { out = String(settings.screenHold); return true; }
-  if (!strcmp(n, "CHK_SLEEPENABLED")) { out = settings.sleepEnabled ? "checked" : ""; return true; }
-  if (!strcmp(n, "V_SLEEPSTART")) { out = clockValue(settings.sleepStart); return true; }
-  if (!strcmp(n, "V_SLEEPEND")) { out = clockValue(settings.sleepEnd); return true; }
+  if (!strcmp(n, "CHK_NIGHTENABLED")) { out = settings.nightEnabled ? "checked" : ""; return true; }
+  if (!strcmp(n, "V_NIGHTSTART")) { out = clockValue(settings.nightStart); return true; }
+  if (!strcmp(n, "V_NIGHTEND")) { out = clockValue(settings.nightEnd); return true; }
   if (!strcmp(n, "P_HATOKEN")) { out = settings.ha.token[0] ? "Saved - leave empty to keep it" : "Paste the token here"; return true; }
   if (!strcmp(n, "V_WEATHERLAT")) { out = weatherConfigured() ? String(settings.weatherLat, 4) : String(""); return true; }
   if (!strcmp(n, "V_WEATHERLON")) { out = weatherConfigured() ? String(settings.weatherLon, 4) : String(""); return true; }
@@ -711,8 +702,6 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "CHK_BOOSTANIMATIONREFRESH")) { out = String(settings.boostAnimationRefresh ? "checked" : ""); return true; }
   if (!strcmp(n, "V_DISPLAYBRIGHTNESS")) { out = String(settings.displayBrightness); return true; }
   if (!strcmp(n, "PCT_DISPLAYBRIGHTNESS")) { out = String((settings.displayBrightness * 100) / 255); return true; }
-  if (!strcmp(n, "CHK_ENABLESCHEDULEDDIMMING")) { out = String(settings.enableScheduledDimming ? "checked" : ""); return true; }
-  if (!strcmp(n, "DSP_ENABLESCHEDULEDDIMMING")) { out = String(settings.enableScheduledDimming ? "block" : "none"); return true; }
   if (!strcmp(n, "V_DIMBRIGHTNESS")) { out = String(settings.dimBrightness); return true; }
   if (!strcmp(n, "PCT_DIMBRIGHTNESS")) { out = String((settings.dimBrightness * 100) / 255); return true; }
   if (!strcmp(n, "V_DEVICENAME")) { out = String(settings.deviceName); return true; }
@@ -1087,27 +1076,16 @@ void handleSave() {
  }
 #endif
 
- // Save scheduled dimming settings
- bool scheduledDimmingEnabled = server.hasArg("enableScheduledDimming");
- if (scheduledDimmingEnabled != settings.enableScheduledDimming) {
- settings.enableScheduledDimming = scheduledDimmingEnabled;
+ // Night mode
+ bool night = server.hasArg("nightEnabled");
+ uint16_t nightStart = settings.nightStart, nightEnd = settings.nightEnd;
+ haParseClock(server.arg("nightStart").c_str(), &nightStart);
+ haParseClock(server.arg("nightEnd").c_str(), &nightEnd);
+ if (night != settings.nightEnabled || nightStart != settings.nightStart || nightEnd != settings.nightEnd) {
+ settings.nightEnabled = night;
+ settings.nightStart = nightStart;
+ settings.nightEnd = nightEnd;
  brightnessSettingsChanged = true;
- } else {
- settings.enableScheduledDimming = scheduledDimmingEnabled;
- }
- if (server.hasArg("dimStartHour")) {
- uint8_t newDimStartHour = server.arg("dimStartHour").toInt();
- if (newDimStartHour != settings.dimStartHour) {
- settings.dimStartHour = newDimStartHour;
- brightnessSettingsChanged = true;
- }
- }
- if (server.hasArg("dimEndHour")) {
- uint8_t newDimEndHour = server.arg("dimEndHour").toInt();
- if (newDimEndHour != settings.dimEndHour) {
- settings.dimEndHour = newDimEndHour;
- brightnessSettingsChanged = true;
- }
  }
  if (server.hasArg("dimBrightness")) {
  uint8_t newDimBrightness = sanitizeBrightnessValue(server.arg("dimBrightness").toInt());
@@ -1284,11 +1262,8 @@ void handleSave() {
  settings.printerAuto = server.hasArg("printerAuto");
  settings.mediaAuto = server.hasArg("mediaAuto");
  settings.marioScreens = server.hasArg("marioScreens");
- settings.sleepEnabled = server.hasArg("sleepEnabled");
  settings.buttonStyles = server.arg("buttonStyles") == "1";
  settings.screenHold = constrain(server.arg("screenHold").toInt(), 5L, 3600L);
- haParseClock(server.arg("sleepStart").c_str(), &settings.sleepStart);
- haParseClock(server.arg("sleepEnd").c_str(), &settings.sleepEnd);
  }
  if (server.hasArg("lifeClockPos")) {
  settings.lifeClockPos = server.arg("lifeClockPos").toInt();
@@ -1444,8 +1419,6 @@ void handleExportConfig() {
 #if TOUCH_BUTTON_ENABLED
  json += "\"touchButtonPin\":" + String(settings.touchButtonPin) + ",";
 #endif
- json += "\"dimStartHour\":" + String(settings.dimStartHour) + ",";
- json += "\"dimEndHour\":" + String(settings.dimEndHour) + ",";
  json += "\"dimBrightness\":" + String(settings.dimBrightness) + ",";
  json += "\"marioBounceHeight\":" + String(settings.marioBounceHeight) + ",";
  json += "\"marioBounceSpeed\":" + String(settings.marioBounceSpeed) + ",";
@@ -1483,7 +1456,6 @@ void handleExportConfig() {
  json += "\"lifeClockPos\":" + String(settings.lifeClockPos) + ",";
  json += "\"tronBikeStyle\":" + String(settings.tronBikeStyle) + ",";
  json += "\"boostAnimationRefresh\":" + String(settings.boostAnimationRefresh ? "true" : "false") + ",";
- json += "\"enableScheduledDimming\":" + String(settings.enableScheduledDimming ? "true" : "false") + ",";
  json += "\"marioSmoothAnimation\":" + String(settings.marioSmoothAnimation ? "true" : "false") + ",";
  json += "\"marioIdleEncounters\":" + String(settings.marioIdleEncounters ? "true" : "false") + ",";
  json += "\"pongHorizontalBounce\":" + String(settings.pongHorizontalBounce ? "true" : "false") + ",";
@@ -1520,9 +1492,9 @@ void handleExportConfig() {
  json += "\"marioScreens\":" + String(settings.marioScreens ? "true" : "false") + ",";
  json += "\"buttonStyles\":" + String(settings.buttonStyles ? "true" : "false") + ",";
  json += "\"screenHold\":" + String(settings.screenHold) + ",";
- json += "\"sleepEnabled\":" + String(settings.sleepEnabled ? "true" : "false") + ",";
- json += "\"sleepStart\":\"" + clockValue(settings.sleepStart) + "\",";
- json += "\"sleepEnd\":\"" + clockValue(settings.sleepEnd) + "\",";
+ json += "\"nightEnabled\":" + String(settings.nightEnabled ? "true" : "false") + ",";
+ json += "\"nightStart\":\"" + clockValue(settings.nightStart) + "\",";
+ json += "\"nightEnd\":\"" + clockValue(settings.nightEnd) + "\",";
  json += "\"tronShowGrid\":" + String(settings.tronShowGrid ? "true" : "false") + ",";
  json += "\"tronShowBorder\":" + String(settings.tronShowBorder ? "true" : "false");
 
@@ -1686,8 +1658,6 @@ void handleImportConfig() {
  if (isValidTouchPin(importedTouchPin)) applyTouchButtonPin((uint8_t)importedTouchPin);
  }
 #endif
- if (!doc["dimStartHour"].isNull()) settings.dimStartHour = doc["dimStartHour"];
- if (!doc["dimEndHour"].isNull()) settings.dimEndHour = doc["dimEndHour"];
  if (!doc["dimBrightness"].isNull()) settings.dimBrightness = doc["dimBrightness"];
  if (!doc["marioBounceHeight"].isNull()) settings.marioBounceHeight = doc["marioBounceHeight"];
  if (!doc["marioBounceSpeed"].isNull()) settings.marioBounceSpeed = doc["marioBounceSpeed"];
@@ -1725,7 +1695,6 @@ void handleImportConfig() {
  if (!doc["lifeClockPos"].isNull()) settings.lifeClockPos = doc["lifeClockPos"];
  if (!doc["tronBikeStyle"].isNull()) settings.tronBikeStyle = doc["tronBikeStyle"];
  if (!doc["boostAnimationRefresh"].isNull()) settings.boostAnimationRefresh = doc["boostAnimationRefresh"];
- if (!doc["enableScheduledDimming"].isNull()) settings.enableScheduledDimming = doc["enableScheduledDimming"];
  if (!doc["marioSmoothAnimation"].isNull()) settings.marioSmoothAnimation = doc["marioSmoothAnimation"];
  if (!doc["marioIdleEncounters"].isNull()) settings.marioIdleEncounters = doc["marioIdleEncounters"];
  if (!doc["pongHorizontalBounce"].isNull()) settings.pongHorizontalBounce = doc["pongHorizontalBounce"];
@@ -1764,9 +1733,17 @@ void handleImportConfig() {
  settings.marioScreens = doc["marioScreens"] | settings.marioScreens;
  settings.buttonStyles = doc["buttonStyles"] | settings.buttonStyles;
  settings.screenHold = constrain(doc["screenHold"] | (int)settings.screenHold, 5, 3600);
- settings.sleepEnabled = doc["sleepEnabled"] | settings.sleepEnabled;
- haParseClock(doc["sleepStart"], &settings.sleepStart);
- haParseClock(doc["sleepEnd"], &settings.sleepEnd);
+ if (doc["nightEnabled"].is<bool>()) {
+ settings.nightEnabled = doc["nightEnabled"];
+ haParseClock(doc["nightStart"], &settings.nightStart);
+ haParseClock(doc["nightEnd"], &settings.nightEnd);
+ } else if (doc["enableScheduledDimming"].is<bool>()) {  // exported before 2.0.1
+ uint16_t from = 23 * 60, until = 7 * 60;
+ haParseClock(doc["sleepStart"], &from);
+ haParseClock(doc["sleepEnd"], &until);
+ setNightFromLegacy(doc["enableScheduledDimming"], doc["dimStartHour"] | 22, doc["dimEndHour"] | 7,
+                    doc["sleepEnabled"] | false, from, until);
+ }
  if (!doc["tronShowGrid"].isNull()) settings.tronShowGrid = doc["tronShowGrid"];
  if (!doc["tronShowBorder"].isNull()) settings.tronShowBorder = doc["tronShowBorder"];
  // An imported file can carry anything, so clamp before persisting.

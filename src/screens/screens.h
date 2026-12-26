@@ -3,8 +3,8 @@
  *
  * Decides what the panel shows: the clock the user picked, or one of the Home
  * Assistant screens - because something is printing or playing, or because a
- * button asked for it. Also turns the panel off during sleep hours while the
- * lights are off.
+ * button asked for it. Also turns the panel off in night mode once the lights
+ * are off.
  */
 
 #ifndef SCREENS_H
@@ -33,7 +33,7 @@ bool selectScreen(const char* name);
 bool printerBusy();
 bool mediaPlaying();
 
-// The clock is inside the sleep hours / the panel should be off because of them
+// Night mode is on now / the panel should be off because the lights are
 bool sleepWindowOpen();
 bool sleepActive();
 
