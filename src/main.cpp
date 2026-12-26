@@ -155,9 +155,9 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
 // Selectable clock styles, in the order the button walks them. Ids match
 // AnimatedPixelClock so a style ported later keeps the same number on both
 // devices; 4 is a legacy alias for 3 and 12, 13, 15 and 17 are that project's
-// styles we have not ported, so neither appears here. 30 to 32 (Home
-// Assistant) are ours, numbered clear of the ids that project is likely to use next.
-const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19, 30, 31, 32};
+// styles we have not ported, so neither appears here. The Home
+// Assistant screens (30 to 32) are not clocks: screens.cpp decides about them.
+const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19};
 const uint8_t CLOCK_STYLE_COUNT = sizeof(CLOCK_STYLES) / sizeof(CLOCK_STYLES[0]);
 
 bool isValidClockStyle(uint8_t id) {
@@ -166,15 +166,10 @@ bool isValidClockStyle(uint8_t id) {
   return false;
 }
 
-// Weather needs a location and the Home Assistant screens a server before they
-// can show anything, and the printer and media screens only have something to
-// say at times. The button and the rotation skip them otherwise.
+// Weather needs a location before it can show anything, so the button and the
+// rotation skip it until then.
 bool clockStyleReady(uint8_t id) {
-  if (id == WEATHER_STYLE_ID) return weatherConfigured();
-  if (id == HA_STYLE_ID) return haRoomConfigured();
-  if (id == PRINTER_STYLE_ID) return printerBusy();
-  if (id == MEDIA_STYLE_ID) return mediaPlaying();
-  return true;
+  return id != WEATHER_STYLE_ID || weatherConfigured();
 }
 
 uint8_t nextClockStyle(uint8_t current) {
@@ -221,7 +216,7 @@ void pollTouchTaps() {
 // Every style except Standard (1), Large (2) and Home Assistant moves between
 // minute changes.
 static bool isAnimatedClockStyle(uint8_t style) {
-  return isValidClockStyle(style) && style != 1 && style != 2 && style != HA_STYLE_ID;
+  return isValidClockStyle(style) && style != 1 && style != 2;
 }
 
 static void displayUpdateScreen() {
@@ -329,9 +324,6 @@ void cycleClockScreens() {
         case 16: displayClockWithTron(); break;
         case 18: displayClockWithLife(); break;
         case 19: displayClockWithDragonBall(); break;
-        case 30: displayClockWithHomeAssistant(); break;
-        case 31: displayPrinterScreen(); break;
-        case 32: displayMediaScreen(); break;
     }
 }
 
@@ -597,13 +589,13 @@ void loop() {
     case 19:
       displayClockWithDragonBall();
       break;
-    case 30:
+    case HA_STYLE_ID:
       displayClockWithHomeAssistant();
       break;
-    case 31:
+    case PRINTER_STYLE_ID:
       displayPrinterScreen();
       break;
-    case 32:
+    case MEDIA_STYLE_ID:
       displayMediaScreen();
       break;
     default:

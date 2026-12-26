@@ -6,6 +6,7 @@
 
 #include <time.h>
 
+#include "../clocks/clock_globals.h"
 #include "../clocks/clocks.h"
 #include "../config/config.h"
 #include "../display/display.h"
@@ -32,6 +33,9 @@ static unsigned long lastPlaying = 0;
 static bool printing = false;
 static bool printDone = false;
 static unsigned long printDoneAt = 0;
+
+static bool idleRoom = false;  // with nothing else to show: room instead of clock
+static unsigned long idleSince = 0;
 
 static bool windowOpen = false;
 static unsigned long windowOpenedAt = 0;
@@ -71,6 +75,18 @@ bool printerBusy() { return printing || printDone; }
 bool mediaPlaying() { return playing; }
 
 // ---------- Night mode: off while the lights are off ----------
+
+static void watchIdle() {
+  if (settings.idleScreen != 2) {
+    idleRoom = settings.idleScreen == 1;
+    return;
+  }
+  if (millis() - idleSince < settings.idleSeconds * 1000UL) return;
+  // Let a clock finish its minute change, but not forever
+  if (!idleRoom && time_overridden && millis() - time_override_start < 45000) return;
+  idleRoom = !idleRoom;
+  idleSince = millis();
+}
 
 bool sleepWindowOpen() { return windowOpen; }
 bool sleepActive() { return asleep; }
@@ -115,7 +131,7 @@ static uint8_t currentScreen() {
   if (p && m) m = (millis() / SCREEN_SHARE_MS) % 2;
   if (m) return MEDIA_STYLE_ID;
   if (p) return PRINTER_STYLE_ID;
-  return SCREEN_CLOCK;
+  return idleRoom && haRoomConfigured() ? HA_STYLE_ID : SCREEN_CLOCK;
 }
 
 uint8_t activeScreenStyle() {
@@ -145,8 +161,7 @@ static void nextScreen() {
   while (at < count && ORDER[at] != shown) at++;
   for (uint8_t i = 1; i < count; i++) {
     uint8_t next = ORDER[(at + i) % count];
-    // A screen the user also picked as the clock would come up twice
-    if (screenAvailable(next) && next != settings.clockStyle) {
+    if (screenAvailable(next)) {
       holdScreen(next);
       return;
     }
@@ -187,6 +202,7 @@ bool selectScreen(const char* name) {
 void screensLoop() {
   watchPrinter();
   watchMedia();
+  watchIdle();
   watchSleep();
   if (manualScreen >= 0 && millis() - manualSince >= settings.screenHold * 1000UL) manualScreen = -1;
 }

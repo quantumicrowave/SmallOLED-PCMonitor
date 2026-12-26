@@ -9,7 +9,7 @@ This is a fork of [Keralots/SmallOLED-PCMonitor](https://github.com/Keralots/Sma
 ## What it shows
 
 - **Clocks**: all the animated clocks and the weather clock of the original, singly or as a custom rotation.
-- **Room**: temperature and humidity.
+- **Room**: temperature and humidity, instead of the clock or taking turns with it.
 - **3D printer**: progress, time left, finishing time, layers, stage, job name and temperatures of a Bambu Lab printer, through the [Bambu Lab integration](https://github.com/greghesp/ha-bambulab). Appears by itself when a print starts and stays five minutes after it ends.
 - **Now playing**: title, artist and position of any media player. Appears by itself while something plays. With a print running too, the two take turns.
 - **Mario theme** (can be switched off): the character of the Mario clock walks the progress bars of the printer and now playing screens and takes a coin for every layer and track.
@@ -72,7 +72,7 @@ To publish a version, raise `FIRMWARE_VERSION` in `src/config/config.h`, commit,
 | `/api/update` | Installed and newest version, and the state of the last check |
 | `/api/status` | State as JSON, including `screen`, `sleepHours` (night mode is on now), `sleeping` (off because the lights are) and the connection state of each group |
 
-All are GET requests without a login, for use on your own network. Clock style ids are those of the original plus `30` room, `31` 3D printer and `32` now playing.
+All are GET requests without a login, for use on your own network. Clock style ids are those of the original.
 
 ## Building
 

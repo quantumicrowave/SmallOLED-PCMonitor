@@ -2,14 +2,15 @@
 
 #include <stdint.h>
 #include <stdlib.h>
+#include <string.h>
 
 // Every renderer the rotation can show, in the order it used before the
 // rotation became configurable. Style 4 is an alias of 3 and 9 is the rotation
 // itself, so neither appears here.
-static const uint8_t CYCLE_STYLES[] = {1, 0, 3, 2, 5, 6, 7, 8, 10, 11, 16, 18, 19, 14, 30, 31, 32};
+static const uint8_t CYCLE_STYLES[] = {1, 0, 3, 2, 5, 6, 7, 8, 10, 11, 16, 18, 19, 14};
 static const unsigned CYCLE_COUNT = sizeof(CYCLE_STYLES);
 static const char CYCLE_DEFAULT[] =
-    "1:300,0:300,3:300,2:300,5:300,6:300,7:300,8:300,10:300,11:300,16:300,18:300,19:300,14:300,30:300,31:60,32:60";
+    "1:300,0:300,3:300,2:300,5:300,6:300,7:300,8:300,10:300,11:300,16:300,18:300,19:300,14:300";
 
 // A config written by a firmware that shipped fewer styles is still accepted:
 // its entries keep their order and durations and the styles added since are
@@ -54,4 +55,26 @@ inline bool parseCycleConfig(const char* p, CycleEntry* entries) {
     p = end + 1;
   }
   return hasFallback;
+}
+
+// Versions 2.0.0 to 2.1.1 listed the Home Assistant screens (30 to 32) here
+// too. Removes them in place; true when the room screen was part of the rotation.
+inline bool dropHomeScreens(char* config) {
+  bool room = false;
+  char* out = config;
+  for (const char* p = config; *p;) {
+    size_t len = strcspn(p, ",");
+    bool home = len > 3 && p[0] == '3' && p[1] >= '0' && p[1] <= '2' && p[2] == ':';
+    if (home) {
+      if (p[1] == '0' && atoi(p + 3) > 0) room = true;
+    } else {
+      if (out != config) *out++ = ',';
+      memmove(out, p, len);
+      out += len;
+    }
+    p += len;
+    if (*p) p++;
+  }
+  *out = '\0';
+  return room;
 }

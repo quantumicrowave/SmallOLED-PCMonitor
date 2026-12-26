@@ -13,12 +13,12 @@
 #include "../homeassistant/ha_config.h"
 
 // ========== Version ==========
-#define FIRMWARE_VERSION "2.1.1"
+#define FIRMWARE_VERSION "2.2.0"
 
 // ========== Settings Structure ========== 
 struct Settings {
   // Clock settings
-  uint8_t clockStyle;       // 0=Mario, 1=Standard, 2=Large, 3=Space Invader, 4=Space Ship, 5=Pong, 6=Pac-Man, 7=Snake, 8=Tetris, 9=Custom rotation, 10=Asteroids, 11=Dino Runner, 16=TRON, 18=Game of Life, 19=Dragon Ball, 30=Home Assistant room, 31=3D printer, 32=Now playing
+  uint8_t clockStyle;       // 0=Mario, 1=Standard, 2=Large, 3=Space Invader, 4=Space Ship, 5=Pong, 6=Pac-Man, 7=Snake, 8=Tetris, 9=Custom rotation, 10=Asteroids, 11=Dino Runner, 16=TRON, 18=Game of Life, 19=Dragon Ball
   char cycleConfig[128];    // Ordered style:seconds pairs used by style 9; 0 seconds disables
   int16_t gmtOffset;        // GMT offset in minutes (deprecated, kept for migration)
   bool daylightSaving;      // DST enabled (deprecated, kept for migration)
@@ -154,6 +154,8 @@ struct Settings {
 
   // Home Assistant screens (styles 30-32)
   HaConfig ha;
+  uint8_t idleScreen;           // With nothing printing or playing: 0=clock, 1=room, 2=both in turn
+  uint16_t idleSeconds;         // Seconds each of the two stays (5-3600)
   bool printerAuto;             // Show the printer screen while something prints
   bool mediaAuto;               // Show the media screen while something plays
   bool marioScreens;            // Mario theme on the printer and media screens

@@ -583,7 +583,6 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "SEL_CLOCKSTYLE_14")) { out = String(settings.clockStyle == 14 ? "selected" : ""); return true; }
   if (!strcmp(n, "SEL_CLOCKSTYLE_18")) { out = String(settings.clockStyle == 18 ? "selected" : ""); return true; }
   if (!strcmp(n, "SEL_CLOCKSTYLE_19")) { out = String(settings.clockStyle == 19 ? "selected" : ""); return true; }
-  if (!strcmp(n, "SEL_CLOCKSTYLE_30")) { out = String(settings.clockStyle == 30 ? "selected" : ""); return true; }
   if (!strcmp(n, "DSP_CLOCKSTYLE_0")) { out = String(settings.clockStyle == 0 ? "block" : "none"); return true; }
   if (!strcmp(n, "V_MARIOBOUNCEHEIGHT")) { out = String(settings.marioBounceHeight); return true; }
   if (!strcmp(n, "F_MARIOBOUNCEHEIGHT")) { out = String(settings.marioBounceHeight / 10.0, 1); return true; }
@@ -666,14 +665,14 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "DSP_CLOCKSTYLE_18")) { out = String(settings.clockStyle == 18 ? "block" : "none"); return true; }
   if (!strcmp(n, "DSP_CLOCKSTYLE_19")) { out = String(settings.clockStyle == 19 ? "block" : "none"); return true; }
   if (!strcmp(n, "DSP_CLOCKSTYLE_14")) { out = String(settings.clockStyle == 14 ? "block" : "none"); return true; }
-  if (!strcmp(n, "SEL_CLOCKSTYLE_31")) { out = String(settings.clockStyle == 31 ? "selected" : ""); return true; }
-  if (!strcmp(n, "SEL_CLOCKSTYLE_32")) { out = String(settings.clockStyle == 32 ? "selected" : ""); return true; }
   if (!strcmp(n, "V_HAURL")) { out = haAddress(); return true; }
   if (!strcmp(n, "V_HATEMP")) { out = settings.ha.tempEntity; return true; }
   if (!strcmp(n, "V_HAHUM")) { out = settings.ha.humEntity; return true; }
   if (!strcmp(n, "V_HAPRINTER")) { out = settings.ha.printerEntity; return true; }
   if (!strcmp(n, "V_HAMEDIA")) { out = settings.ha.mediaEntity; return true; }
   if (!strcmp(n, "V_HALIGHTS")) { out = settings.ha.lightEntities; out.replace(",", ", "); return true; }
+  if (!strncmp(n, "SEL_IDLESCREEN_", 15)) { out = settings.idleScreen == atoi(n + 15) ? "selected" : ""; return true; }
+  if (!strcmp(n, "V_IDLESECONDS")) { out = String(settings.idleSeconds); return true; }
   if (!strcmp(n, "CHK_PRINTERAUTO")) { out = settings.printerAuto ? "checked" : ""; return true; }
   if (!strcmp(n, "CHK_MEDIAAUTO")) { out = settings.mediaAuto ? "checked" : ""; return true; }
   if (!strcmp(n, "CHK_MARIOSCREENS")) { out = settings.marioScreens ? "checked" : ""; return true; }
@@ -1290,6 +1289,8 @@ void handleSave() {
  }
  if (server.hasArg("haUrl")) {  // the checkboxes below are on the same page
  settings.updateAuto = server.hasArg("updateAuto");
+ settings.idleScreen = constrain(server.arg("idleScreen").toInt(), 0L, 2L);
+ settings.idleSeconds = constrain(server.arg("idleSeconds").toInt(), 5L, 3600L);
  settings.printerAuto = server.hasArg("printerAuto");
  settings.mediaAuto = server.hasArg("mediaAuto");
  settings.marioScreens = server.hasArg("marioScreens");
@@ -1521,6 +1522,8 @@ void handleExportConfig() {
  json += "\"haMediaEntity\":\"" + String(settings.ha.mediaEntity) + "\",";
  json += "\"haLightEntities\":\"" + String(settings.ha.lightEntities) + "\",";
  json += "\"updateAuto\":" + String(settings.updateAuto ? "true" : "false") + ",";
+ json += "\"idleScreen\":" + String(settings.idleScreen) + ",";
+ json += "\"idleSeconds\":" + String(settings.idleSeconds) + ",";
  json += "\"printerAuto\":" + String(settings.printerAuto ? "true" : "false") + ",";
  json += "\"mediaAuto\":" + String(settings.mediaAuto ? "true" : "false") + ",";
  json += "\"marioScreens\":" + String(settings.marioScreens ? "true" : "false") + ",";
@@ -1637,16 +1640,23 @@ void handleImportConfig() {
  }
 
  // Import clock settings
+ bool roomInRotation = false;
  if (!doc["cycleConfig"].isNull()) {
- const char* cycle = doc["cycleConfig"];
+ char cycle[sizeof(settings.cycleConfig)] = "";
+ const char* given = doc["cycleConfig"];
+ if (given && strlen(given) < sizeof(cycle)) strcpy(cycle, given);
+ roomInRotation = dropHomeScreens(cycle);
  CycleEntry checkedCycle[CYCLE_COUNT];
- if (!cycle || strlen(cycle) >= sizeof(settings.cycleConfig) || !parseCycleConfig(cycle, checkedCycle)) {
+ if (!parseCycleConfig(cycle, checkedCycle)) {
  server.send(400, "application/json", "{\"success\":false,\"message\":\"Invalid rotation\"}");
  return;
  }
  strcpy(settings.cycleConfig, cycle);
  }
  if (!doc["clockStyle"].isNull()) settings.clockStyle = doc["clockStyle"];
+ if (doc["idleScreen"].is<int>()) settings.idleScreen = constrain((int)doc["idleScreen"], 0, 2);
+ else if (!doc["haUrl"].isNull()) setIdleFromLegacy(roomInRotation);  // exported before 2.2.0
+ settings.idleSeconds = constrain(doc["idleSeconds"] | (int)settings.idleSeconds, 5, 3600);
  if (!doc["timezoneString"].isNull()) {
  const char* tz = doc["timezoneString"];
  if (tz && strlen(tz) < 64) {

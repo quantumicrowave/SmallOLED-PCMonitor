@@ -128,9 +128,6 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                   <option value="16" %SEL_CLOCKSTYLE_16%>TRON</option>
                   <option value="18" %SEL_CLOCKSTYLE_18%>Game of Life</option>
                   <option value="19" %SEL_CLOCKSTYLE_19%>Dragon Ball</option>
-                  <option value="30" %SEL_CLOCKSTYLE_30%>Room sensors</option>
-                  <option value="31" %SEL_CLOCKSTYLE_31%>3D printer</option>
-                  <option value="32" %SEL_CLOCKSTYLE_32%>Now playing</option>
                   <option value="9" %SEL_CLOCKSTYLE_9%>Custom rotation</option>
                 </select>
               </div>
@@ -599,11 +596,6 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
               <p class="field-hint">Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, refreshed every 10 minutes while this clock is on screen or in the rotation. Needs internet access.</p>
             </div>
 
-            <!-- Home Assistant screens (styles 30-32) -->
-            <div class="subcard" id="haNote" style="display:none">
-              <p class="field-hint" style="margin:0">Set this screen up on the <a href="#" id="haNoteLink">Home Assistant page</a>. In a custom rotation the printer and the player are skipped while they have nothing to show.</p>
-            </div>
-
             <!-- Dragon Ball (style 19) -->
             <div class="subcard" id="dragonSettings" style="display:%DSP_CLOCKSTYLE_19%">
               <label class="check-row standalone">
@@ -865,6 +857,22 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
 
           <div class="card">
             <h2 class="card-title">Screens and button</h2>
+            <div class="grid-2" style="margin-bottom:18px">
+              <div class="field" style="margin-bottom:0">
+                <label class="field-label" for="idleScreen">When nothing prints or plays, show</label>
+                <div class="select-wrap">
+                  <select name="idleScreen" id="idleScreen">
+                    <option value="0" %SEL_IDLESCREEN_0%>The clock</option>
+                    <option value="1" %SEL_IDLESCREEN_1%>The room readings</option>
+                    <option value="2" %SEL_IDLESCREEN_2%>Both in turn</option>
+                  </select>
+                </div>
+              </div>
+              <div class="field" id="idleSecondsField" style="margin-bottom:0">
+                <label class="field-label" for="idleSeconds">Change every (seconds)</label>
+                <input type="number" name="idleSeconds" id="idleSeconds" min="5" max="3600" step="1" value="%V_IDLESECONDS%">
+              </div>
+            </div>
             <label class="check-row standalone" style="margin-top:0px">
               <input type="checkbox" name="marioScreens" id="marioScreens" %CHK_MARIOSCREENS%>
               <span class="check-box" aria-hidden="true"></span>
@@ -1143,8 +1151,8 @@ var lifeSmall = $('#lifeSmallClock');
 if (lifeSmall) { var fl = function () { toggle($('#lifePosFields'), lifeSmall.checked); }; lifeSmall.addEventListener('change', fl); fl(); }
 var marioEnc = $('#marioIdleEncounters');
 if (marioEnc) { var fe = function () { toggle($('#marioEncFields'), marioEnc.checked); }; marioEnc.addEventListener('change', fe); fe(); }
-var STYLE_PANELS = { '0':'marioSettings','3':'spaceSettings','4':'spaceSettings','5':'pongSettings','6':'pacmanSettings','7':'snakeSettings','8':'tetrisSettings','9':'cycleSettings','10':'asteroidsSettings','11':'dinoSettings','14':'weatherSettings','16':'tronSettings','18':'lifeSettings','19':'dragonSettings','30':'haNote','31':'haNote','32':'haNote' };
-var ALL_PANELS = ['marioSettings','spaceSettings','pongSettings','pacmanSettings','snakeSettings','tetrisSettings','asteroidsSettings','dinoSettings','weatherSettings','tronSettings','lifeSettings','dragonSettings','haNote','cycleSettings'];
+var STYLE_PANELS = { '0':'marioSettings','3':'spaceSettings','4':'spaceSettings','5':'pongSettings','6':'pacmanSettings','7':'snakeSettings','8':'tetrisSettings','9':'cycleSettings','10':'asteroidsSettings','11':'dinoSettings','14':'weatherSettings','16':'tronSettings','18':'lifeSettings','19':'dragonSettings' };
+var ALL_PANELS = ['marioSettings','spaceSettings','pongSettings','pacmanSettings','snakeSettings','tetrisSettings','asteroidsSettings','dinoSettings','weatherSettings','tronSettings','lifeSettings','dragonSettings','cycleSettings'];
 var clockStyle = $('#clockStyle');
 function syncClockPanels() {
 ALL_PANELS.forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = 'none'; });
@@ -1153,7 +1161,7 @@ if (show) { var e = document.getElementById(show); if (e) e.style.display = ''; 
 }
 if (clockStyle) { clockStyle.addEventListener('change', syncClockPanels); syncClockPanels(); }
 var cycleInput = $('#cycleConfig'), cycleRows = $('#cycleRows');
-var cycleNames = {0:'Mario',1:'Standard',2:'Large',3:'Space Invaders',5:'Arkanoid',6:'Pac-Man',7:'Snake',8:'Tetris',10:'Asteroids',11:'Dino Runner',14:'Weather',16:'TRON',18:'Game of Life',19:'Dragon Ball',30:'Room sensors',31:'3D printer',32:'Now playing'};
+var cycleNames = {0:'Mario',1:'Standard',2:'Large',3:'Space Invaders',5:'Arkanoid',6:'Pac-Man',7:'Snake',8:'Tetris',10:'Asteroids',11:'Dino Runner',14:'Weather',16:'TRON',18:'Game of Life',19:'Dragon Ball'};
 if (cycleInput && cycleRows) {
 var cycleItems = cycleInput.value.split(',').map(function (v) { var p = v.split(':'); return { id: Number(p[0]), seconds: Number(p[1]), enabled: Number(p[1]) > 0 }; });
 Object.keys(cycleNames).forEach(function (k) { var id = Number(k); if (!cycleItems.some(function (v) { return v.id === id; })) cycleItems.push({ id: id, seconds: 300, enabled: false }); });
@@ -1174,7 +1182,8 @@ cycleRows.appendChild(row);
 }
 drawCycle();
 }
-$('#haNoteLink').addEventListener('click', function (e) { e.preventDefault(); showPage('ha'); });
+var idleSel = $('#idleScreen');
+if (idleSel) { var fi = function () { toggle($('#idleSecondsField'), idleSel.value === '2'); }; idleSel.addEventListener('change', fi); fi(); }
 $('#haNextBtn').addEventListener('click', function () { fetch('/api/screen/next').then(refreshHa).catch(function () {}); });
 var HA_TEXT = { not_configured: 'not set up', waiting: 'waiting', ok: 'connected', no_connection: 'no connection', bad_token: 'token rejected', unknown_entity: 'entity not found', bad_reply: 'bad reply' };
 function refreshHa() {
