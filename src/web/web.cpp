@@ -675,7 +675,6 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "V_IDLESECONDS")) { out = String(settings.idleSeconds); return true; }
   if (!strcmp(n, "CHK_PRINTERAUTO")) { out = settings.printerAuto ? "checked" : ""; return true; }
   if (!strcmp(n, "CHK_MEDIAAUTO")) { out = settings.mediaAuto ? "checked" : ""; return true; }
-  if (!strcmp(n, "CHK_MARIOSCREENS")) { out = settings.marioScreens ? "checked" : ""; return true; }
   if (!strcmp(n, "SEL_BUTTONSTYLES_0")) { out = settings.buttonStyles ? "" : "selected"; return true; }
   if (!strcmp(n, "SEL_BUTTONSTYLES_1")) { out = settings.buttonStyles ? "selected" : ""; return true; }
   if (!strcmp(n, "V_SCREENHOLD")) { out = String(settings.screenHold); return true; }
@@ -1293,7 +1292,6 @@ void handleSave() {
  settings.idleSeconds = constrain(server.arg("idleSeconds").toInt(), 5L, 3600L);
  settings.printerAuto = server.hasArg("printerAuto");
  settings.mediaAuto = server.hasArg("mediaAuto");
- settings.marioScreens = server.hasArg("marioScreens");
  settings.buttonStyles = server.arg("buttonStyles") == "1";
  settings.screenHold = constrain(server.arg("screenHold").toInt(), 5L, 3600L);
  }
@@ -1526,7 +1524,6 @@ void handleExportConfig() {
  json += "\"idleSeconds\":" + String(settings.idleSeconds) + ",";
  json += "\"printerAuto\":" + String(settings.printerAuto ? "true" : "false") + ",";
  json += "\"mediaAuto\":" + String(settings.mediaAuto ? "true" : "false") + ",";
- json += "\"marioScreens\":" + String(settings.marioScreens ? "true" : "false") + ",";
  json += "\"buttonStyles\":" + String(settings.buttonStyles ? "true" : "false") + ",";
  json += "\"screenHold\":" + String(settings.screenHold) + ",";
  json += "\"nightEnabled\":" + String(settings.nightEnabled ? "true" : "false") + ",";
@@ -1775,7 +1772,6 @@ void handleImportConfig() {
  settings.updateAuto = doc["updateAuto"] | settings.updateAuto;
  settings.printerAuto = doc["printerAuto"] | settings.printerAuto;
  settings.mediaAuto = doc["mediaAuto"] | settings.mediaAuto;
- settings.marioScreens = doc["marioScreens"] | settings.marioScreens;
  settings.buttonStyles = doc["buttonStyles"] | settings.buttonStyles;
  settings.screenHold = constrain(doc["screenHold"] | (int)settings.screenHold, 5, 3600);
  if (doc["nightEnabled"].is<bool>()) {

@@ -1,9 +1,7 @@
 /*
  * SmallOLED-PCMonitor - Now playing screen (style 32)
  *
- * Title, artist and position of a Home Assistant media player. With the Mario
- * theme the character walks along the progress bar and takes a coin for every
- * new track.
+ * Title in double size, artist and position of a Home Assistant media player.
  */
 
 #include "../config/config.h"
@@ -12,7 +10,6 @@
 #include "clock_globals.h"
 #include "clocks.h"
 #include "screen_draw.h"
-#include "walker.h"
 
 static void trackTime(char* out, size_t size, float seconds) {
   int s = (int)seconds;
@@ -22,34 +19,14 @@ static void trackTime(char* out, size_t size, float seconds) {
 
 static void drawPlayState(bool playing) {
   if (playing) {
-    display.fillTriangle(0, 0, 0, 6, 5, 3, DISPLAY_WHITE);
+    display.fillTriangle(1, 1, 1, 9, 7, 5, DISPLAY_WHITE);
   } else {
-    display.fillRect(0, 0, 2, 7, DISPLAY_WHITE);
-    display.fillRect(4, 0, 2, 7, DISPLAY_WHITE);
+    display.fillRect(1, 1, 3, 9, DISPLAY_WHITE);
+    display.fillRect(6, 1, 3, 9, DISPLAY_WHITE);
   }
-}
-
-static void drawMediaWalker(const HaMedia& m, bool playing, float fraction, int ground) {
-  static Walker w;
-  static char lastTitle[sizeof(m.title)] = "";
-  static unsigned long lastHop = 0;
-
-  float target;
-  if (m.duration > 0) target = 6 + fraction * (SCREEN_WIDTH - 12);
-  else target = playing ? ((millis() / 6000) % 2 ? SCREEN_WIDTH - 10 : 10) : w.x;
-  walkerUpdate(w, target, playing);
-
-  if (strcmp(lastTitle, m.title)) {
-    if (lastTitle[0]) {
-      walkerHop(w, 2.4f);
-      walkerCoin(w, w.x > SCREEN_WIDTH - 14 ? (int)w.x - 11 : (int)w.x + 7, ground - 8);
-    }
-    snprintf(lastTitle, sizeof(lastTitle), "%s", m.title);
-  } else if (playing && millis() - lastHop > 2000) {
-    lastHop = millis();
-    walkerHop(w, 2.0f);
-  }
-  walkerDraw(w, ground);
+  display.setTextSize(1);
+  display.setCursor(12, 2);
+  display.print(playing ? "Playing" : "Paused");
 }
 
 void displayMediaScreen() {
@@ -58,42 +35,39 @@ void displayMediaScreen() {
   bool fresh = m.hasData && millis() - m.fetchedAt < HA_STALE_MS;
   bool playing = !strcmp(m.state, "playing") || !strcmp(m.state, "buffering");
   bool something = playing || !strcmp(m.state, "paused");
+  const char* problem = haMediaConfigured() ? haStatusText(m.status) : "Set it in the web UI";
 
-  drawCornerClock();
+  drawTopRule();
   if (!haMediaConfigured() || !fresh || m.status == HA_NO_ENTITY || !something) {
-    centredText(SCREEN_WIDTH / 2, 24, "Now playing");
-    const char* why = haMediaConfigured() ? haStatusText(m.status) : "Set it in the web UI";
-    centredText(SCREEN_WIDTH / 2, 38, why ? why : fresh ? "Nothing" : "No data");
-    if (!wifiConnected) drawNoWiFiIcon(0, 0);
+    display.setTextSize(1);
+    display.setCursor(1, 2);
+    display.print("Now playing");
+    drawCornerClock();
+    centredText(SCREEN_WIDTH / 2, 32, problem ? problem : fresh ? "Nothing" : "No data");
     return;
   }
 
-  drawPlayState(playing);
-  const char* problem = haStatusText(m.status);
-  if (problem) centredText(50, 0, problem);
+  if (problem) {
+    centredText(SCREEN_WIDTH / 2, 2, problem);
+  } else {
+    drawPlayState(playing);
+    drawCornerClock();
+  }
 
-  bool mario = settings.marioScreens;
   static Marquee title, artist;
-  drawMarquee(title, mario ? 11 : 13, SCREEN_WIDTH, m.title[0] ? m.title : "Unknown title", 2);
-  drawMarquee(artist, mario ? 29 : 33, SCREEN_WIDTH, m.artist);
+  drawMarquee(title, 18, SCREEN_WIDTH, m.title[0] ? m.title : "Unknown title", 2);
+  drawMarquee(artist, 38, SCREEN_WIDTH, m.artist);
 
+  if (!(m.duration > 0)) return;
   float position = m.position;
   if (playing) position += (millis() - m.fetchedAt) / 1000.0f;
-  if (m.duration > 0 && position > m.duration) position = m.duration;
-  float fraction = m.duration > 0 ? position / m.duration : 0;
-
-  const int bar = mario ? 50 : 47;
-  if (m.duration > 0) {
-    drawBar(0, bar, SCREEN_WIDTH, 4, fraction);
-    char s[16];
-    trackTime(s, sizeof(s), position);
-    display.setTextSize(1);
-    display.setCursor(0, 56);
-    display.print(s);
-    trackTime(s, sizeof(s), m.duration);
-    rightText(SCREEN_WIDTH, 56, s);
-  } else if (mario) {
-    display.drawFastHLine(0, bar, SCREEN_WIDTH, DISPLAY_WHITE);
-  }
-  if (mario) drawMediaWalker(m, playing, fraction, bar);
+  if (position > m.duration) position = m.duration;
+  drawBlocks(50, 4, position / m.duration);
+  char s[16];
+  trackTime(s, sizeof(s), position);
+  display.setTextSize(1);
+  display.setCursor(1, 57);
+  display.print(s);
+  trackTime(s, sizeof(s), m.duration);
+  rightText(SCREEN_WIDTH - 1, 57, s);
 }

@@ -368,7 +368,6 @@ void loadSettings() {
   preferences.getString("haLights", settings.ha.lightEntities, sizeof(settings.ha.lightEntities));
   settings.printerAuto = preferences.getBool("printerAuto", true);
   settings.mediaAuto = preferences.getBool("mediaAuto", true);
-  settings.marioScreens = preferences.getBool("marioScreens", true);
   settings.buttonStyles = preferences.getBool("buttonStyles", false);
   settings.screenHold = preferences.getUShort("screenHold", 120);
   settings.updateAuto = preferences.getBool("updAuto", true);
@@ -552,7 +551,6 @@ void saveSettings() {
   preferences.putUShort("idleSeconds", settings.idleSeconds);
   preferences.putBool("printerAuto", settings.printerAuto);
   preferences.putBool("mediaAuto", settings.mediaAuto);
-  preferences.putBool("marioScreens", settings.marioScreens);
   preferences.putBool("buttonStyles", settings.buttonStyles);
   preferences.putUShort("screenHold", settings.screenHold);
   preferences.putBool("updAuto", settings.updateAuto);

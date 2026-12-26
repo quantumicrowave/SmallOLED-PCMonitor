@@ -62,13 +62,48 @@ void clockText(char* out, size_t size, const struct tm& t, bool blink) {
   snprintf(out, size, "%02d%c%02d", h, !blink || shouldShowColon() ? ':' : ' ', m);
 }
 
-int drawCornerClock() {
+void drawCornerClock() {
   struct tm t;
-  if (!peekLocalTime(&t)) return SCREEN_WIDTH;
+  if (!peekLocalTime(&t)) return;
   char s[16];
   clockText(s, sizeof(s), t, true);
-  rightText(SCREEN_WIDTH, 0, s);
-  return SCREEN_WIDTH - 5 * 6;
+  rightText(SCREEN_WIDTH - 1, 2, s);
+}
+
+void drawTopRule() { display.drawFastHLine(0, 12, SCREEN_WIDTH, DISPLAY_WHITE); }
+
+// Advance of one character: five columns and a gap, the point two and a gap
+static int bigAdvance(char c, int size) { return (c == '.' ? 3 : 6) * size; }
+
+int bigNumberWidth(const char* s, int size) {
+  int w = -size;
+  for (; *s; s++) w += bigAdvance(*s, size);
+  return w;
+}
+
+int drawBigNumber(int x, int y, const char* s, int size) {
+  display.setTextSize(size);
+  display.setTextWrap(false);
+  for (; *s; s++) {
+    if (*s == '.') {
+      display.fillRect(x, y + 5 * size, 2 * size, 2 * size, DISPLAY_WHITE);
+    } else {
+      display.setCursor(x, y);
+      display.print(*s);
+    }
+    x += bigAdvance(*s, size);
+  }
+  display.setTextWrap(true);
+  return x - size;
+}
+
+void drawBlocks(int y, int h, float fraction) {
+  const int count = 21, pitch = 6;
+  for (int i = 0; i < count; i++) {
+    int x = 1 + i * pitch;
+    if ((i + 0.5f) / count < fraction) display.fillRect(x, y, pitch - 1, h, DISPLAY_WHITE);
+    else display.drawPixel(x + 2, y + h / 2, DISPLAY_WHITE);
+  }
 }
 
 void drawBar(int x, int y, int w, int h, float fraction) {

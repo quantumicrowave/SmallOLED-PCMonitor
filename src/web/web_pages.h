@@ -834,7 +834,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                   <label class="field-label" for="haPrinterEntity">Print status sensor</label>
                   <input type="text" name="haPrinterEntity" id="haPrinterEntity" maxlength="79" placeholder="sensor.a1_print_status" autocapitalize="off" spellcheck="false" value="%V_HAPRINTER%">
                 </div>
-            <p class="field-hint">For the Bambu Lab integration. Enter only the <strong>Print status</strong> sensor; progress, time left, layers, stage, job name and temperatures are found from its name.</p>
+            <p class="field-hint">For the Bambu Lab integration. Enter only the <strong>Print status</strong> sensor; progress, time left, stage, job name and temperatures are found from its name.</p>
             <label class="check-row standalone" style="margin-top:16px">
               <input type="checkbox" name="printerAuto" id="printerAuto" %CHK_PRINTERAUTO%>
               <span class="check-box" aria-hidden="true"></span>
@@ -873,11 +873,6 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <input type="number" name="idleSeconds" id="idleSeconds" min="5" max="3600" step="1" value="%V_IDLESECONDS%">
               </div>
             </div>
-            <label class="check-row standalone" style="margin-top:0px">
-              <input type="checkbox" name="marioScreens" id="marioScreens" %CHK_MARIOSCREENS%>
-              <span class="check-box" aria-hidden="true"></span>
-              <span class="check-text"><strong>Mario theme</strong><span class="ct-hint">He walks the progress bars of the printer and now playing screens and takes a coin for every layer and track.</span></span>
-            </label>
             <div class="grid-2" style="margin-top:18px">
               <div class="field" style="margin-bottom:0">
                 <label class="field-label" for="buttonStyles">A press moves through</label>

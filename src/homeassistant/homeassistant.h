@@ -57,8 +57,6 @@ struct HaPrinter {
   char task[64];
   HaReading progress;   // %
   HaReading remaining;  // minutes
-  HaReading layer;
-  HaReading layers;
   HaReading nozzle;
   HaReading bed;
 };

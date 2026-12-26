@@ -171,8 +171,10 @@ static HaStatus fetchPrinter(IPAddress ip, HaPrinter& out) {
   HaStatus ignored = HA_OK;
   char id[128];
   struct { HaPrinterField field; HaReading* reading; } const NUMBERS[] = {
-      {HP_PROGRESS, &out.progress}, {HP_REMAINING, &out.remaining}, {HP_LAYER, &out.layer},
-      {HP_LAYERS, &out.layers},     {HP_NOZZLE, &out.nozzle},       {HP_BED, &out.bed}};
+      {HP_PROGRESS, &out.progress},
+      {HP_REMAINING, &out.remaining},
+      {HP_NOZZLE, &out.nozzle},
+      {HP_BED, &out.bed}};
   for (const auto& n : NUMBERS) {
     if (!haPrinterEntity(request.printerEntity, n.field, id, sizeof(id))) return HA_OK;
     char unit[8] = "";

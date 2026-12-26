@@ -32,6 +32,7 @@ void drawSpiny(int x, int y, int frame, bool hit);
 void drawMarioFireball(MarioFireball& fb);
 void updateMarioFireball();
 static void drawCoin(MarioCoin& c);
+static void drawCoinSprite(int cx, int cy, uint8_t frame);
 void drawKoopa(int x, int y, int frame, bool shellOnly, bool facingRight);
 static void drawStarSprite(int x, int y, uint8_t frame);
 static void drawMushroomSprite(int x, int y, uint8_t frame);
@@ -456,7 +457,7 @@ static void drawCoin(MarioCoin& c) {
 }
 
 // Draw a spinning coin sprite
-void drawCoinSprite(int cx, int cy, uint8_t frame) {
+static void drawCoinSprite(int cx, int cy, uint8_t frame) {
   // Spinning coin: alternates between wide and narrow
   if ((frame / 3) % 2 == 0) {
     // Wide phase (4x6)

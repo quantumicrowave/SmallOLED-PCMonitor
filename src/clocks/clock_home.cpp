@@ -9,7 +9,6 @@
 
 #include "../config/config.h"
 #include "../display/display.h"
-#include "../fonts/barlow_digits.h"
 #include "../homeassistant/homeassistant.h"
 #include "clock_globals.h"
 #include "clocks.h"
@@ -17,45 +16,36 @@
 #include <math.h>
 #include <string.h>
 
-#define RULE_Y 12
-#define BASELINE_Y 55  // of both numbers
+#define VALUE_Y 22
+#define VALUE_SIZE 4      // 28 pixels tall
+#define HUMIDITY_SIZE 2   // 14 pixels, standing on the same line
+#define HUMIDITY_Y (VALUE_Y + 7 * (VALUE_SIZE - HUMIDITY_SIZE))
 
-// A number in one of the Barlow fonts
 struct Figure {
-  const GFXfont* font;
   char text[12];
+  int size;
   int width;
 };
 
-static Figure makeFigure(const GFXfont* font, const HaReading& r, bool show, bool decimal) {
-  Figure f = {font, "--", 0};
+static Figure makeFigure(int size, const HaReading& r, bool show, bool decimal) {
+  Figure f = {"--", size, 0};
   if (show && r.valid && fabsf(r.value) < 1000) {
     snprintf(f.text, sizeof(f.text), decimal ? "%.1f" : "%.0f", r.value);
     // 100.4 and -10.5 are too wide with their decimal
     if (strlen(f.text) > 4) snprintf(f.text, sizeof(f.text), "%.0f", r.value);
     if (!strcmp(f.text, "-0")) strcpy(f.text, "0");
   }
-  for (const char* c = f.text; *c; c++) f.width += font->glyph[*c - font->first].xAdvance;
+  f.width = bigNumberWidth(f.text, size);
   return f;
 }
 
 static bool hasValue(const Figure& f) { return strcmp(f.text, "--") != 0; }
 
-static void drawFigure(int x, const Figure& f) {
-  display.setTextSize(1);
-  display.setTextWrap(false);
-  display.setFont(f.font);
-  display.setCursor(x, BASELINE_Y);
-  display.print(f.text);
-  display.setFont(nullptr);
-  display.setTextWrap(true);
-}
-
 #define DEGREE_W 12  // ring and letter, with the space before them
-#define PERCENT_W 6
+#define PERCENT_W 7
 
 static void drawDegree(int x, int y, char unit) {
-  display.drawCircle(x + 2, y + 1, 1, DISPLAY_WHITE);
+  display.drawCircle(x + 3, y + 1, 1, DISPLAY_WHITE);
   display.setTextSize(1);
   display.setCursor(x + 7, y);
   display.print(unit);
@@ -64,7 +54,7 @@ static void drawDegree(int x, int y, char unit) {
 static void drawPercent(int x, int y) {
   display.setTextSize(1);
   display.setTextWrap(false);
-  display.setCursor(x + 1, y);
+  display.setCursor(x + 2, y);
   display.print('%');
   display.setTextWrap(true);
 }
@@ -98,7 +88,7 @@ static void drawTopLine(const char* problem) {
       display.print(!ntpSynced ? "Syncing time..." : "Time Error");
     }
   }
-  display.drawFastHLine(0, RULE_Y, SCREEN_WIDTH, DISPLAY_WHITE);
+  drawTopRule();
 }
 
 void displayClockWithHomeAssistant() {
@@ -115,32 +105,31 @@ void displayClockWithHomeAssistant() {
   drawTopLine(haStatusText(data.status));
 
   bool temp = settings.ha.tempEntity[0], hum = settings.ha.humEntity[0];
-  const int bigTop = BASELINE_Y - 34;
 
   if (!temp) {
-    Figure f = makeFigure(&BarlowDigits34, data.humidity, show, false);
+    Figure f = makeFigure(VALUE_SIZE, data.humidity, show, false);
     int x = (SCREEN_WIDTH - f.width - PERCENT_W - 12) / 2;
-    drawDroplet(x, bigTop + 12);
-    drawFigure(x + 12, f);
-    if (hasValue(f)) drawPercent(x + 12 + f.width, bigTop);
+    drawDroplet(x, VALUE_Y + 9);
+    drawBigNumber(x + 12, VALUE_Y, f.text, f.size);
+    if (hasValue(f)) drawPercent(x + 12 + f.width, VALUE_Y);
     return;
   }
 
-  Figure t = makeFigure(&BarlowDigits34, data.temp, show, true);
+  Figure t = makeFigure(VALUE_SIZE, data.temp, show, true);
   if (!hum) {
     int x = (SCREEN_WIDTH - t.width - DEGREE_W) / 2;
-    drawFigure(x, t);
-    if (hasValue(t)) drawDegree(x + t.width, bigTop, data.tempUnit);
+    drawBigNumber(x, VALUE_Y, t.text, t.size);
+    if (hasValue(t)) drawDegree(x + t.width, VALUE_Y, data.tempUnit);
     return;
   }
 
-  Figure h = makeFigure(&BarlowDigits18, data.humidity, show, false);
+  Figure h = makeFigure(HUMIDITY_SIZE, data.humidity, show, false);
   int xh = SCREEN_WIDTH - 2 - PERCENT_W - h.width;
-  if (2 + t.width + DEGREE_W + 3 > xh) t = makeFigure(&BarlowDigits34, data.temp, show, false);
-  drawFigure(2, t);
-  if (hasValue(t)) drawDegree(2 + t.width, bigTop, data.tempUnit);
+  if (2 + t.width + DEGREE_W + 1 > xh) t = makeFigure(VALUE_SIZE, data.temp, show, false);
+  drawBigNumber(2, VALUE_Y, t.text, t.size);
+  if (hasValue(t)) drawDegree(2 + t.width, VALUE_Y, data.tempUnit);
 
-  drawDroplet(xh + (h.width - 5) / 2, BASELINE_Y - 34);
-  drawFigure(xh, h);
-  if (hasValue(h)) drawPercent(xh + h.width, BASELINE_Y - 18);
+  drawDroplet(xh + (h.width - 5) / 2, VALUE_Y);
+  drawBigNumber(xh, HUMIDITY_Y, h.text, h.size);
+  if (hasValue(h)) drawPercent(xh + h.width, HUMIDITY_Y);
 }

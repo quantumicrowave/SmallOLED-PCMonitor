@@ -22,8 +22,17 @@ void drawMarquee(Marquee& m, int y, int width, const char* s, int size = 1);
 
 // "HH:MM" as the user likes it, with the blinking colon when `blink`
 void clockText(char* out, size_t size, const struct tm& t, bool blink);
-// Small clock in the top right corner. Returns its left edge.
-int drawCornerClock();
+// Small clock in the top right corner, and the line below the top row
+void drawCornerClock();
+void drawTopRule();
+
+// Digits of the panel font, `size` times enlarged, with a narrow decimal point.
+// Returns the x after the last column.
+int bigNumberWidth(const char* s, int size);
+int drawBigNumber(int x, int y, const char* s, int size);
+
+// Progress as a row of blocks across the panel
+void drawBlocks(int y, int h, float fraction);
 
 void drawBar(int x, int y, int w, int h, float fraction);
 
