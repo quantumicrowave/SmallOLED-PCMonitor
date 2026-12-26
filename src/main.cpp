@@ -101,6 +101,7 @@ int getOptimalRefreshRate();
 #include "web/web.h"
 #include "weather/weather.h"
 #include "homeassistant/homeassistant.h"
+#include "screens/screens.h"
 
 
 // ========== Helper Functions ==========
@@ -149,12 +150,12 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
   return getLocalTime(timeinfo, timeout_ms);
 }
 
-// Selectable clock styles, in the order the touch button walks them. Ids match
+// Selectable clock styles, in the order the button walks them. Ids match
 // AnimatedPixelClock so a style ported later keeps the same number on both
 // devices; 4 is a legacy alias for 3 and 12, 13, 15 and 17 are that project's
-// styles we have not ported, so neither appears here. 30 (Home Assistant) is
-// ours, numbered clear of the ids that project is likely to use next.
-const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19, 30};
+// styles we have not ported, so neither appears here. 30 to 32 (Home
+// Assistant) are ours, numbered clear of the ids that project is likely to use next.
+const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19, 30, 31, 32};
 const uint8_t CLOCK_STYLE_COUNT = sizeof(CLOCK_STYLES) / sizeof(CLOCK_STYLES[0]);
 
 bool isValidClockStyle(uint8_t id) {
@@ -163,11 +164,14 @@ bool isValidClockStyle(uint8_t id) {
   return false;
 }
 
-// Weather needs a location and Home Assistant a server before they can show
-// anything, so the touch button and the rotation skip them until then.
+// Weather needs a location and the Home Assistant screens a server before they
+// can show anything, and the printer and media screens only have something to
+// say at times. The button and the rotation skip them otherwise.
 bool clockStyleReady(uint8_t id) {
   if (id == WEATHER_STYLE_ID) return weatherConfigured();
-  if (id == HA_STYLE_ID) return haConfigured();
+  if (id == HA_STYLE_ID) return haRoomConfigured();
+  if (id == PRINTER_STYLE_ID) return printerBusy();
+  if (id == MEDIA_STYLE_ID) return mediaPlaying();
   return true;
 }
 
@@ -180,48 +184,43 @@ uint8_t nextClockStyle(uint8_t current) {
   return CLOCK_STYLES[0];
 }
 
-#if TOUCH_BUTTON_ENABLED
-// A style picked with the touch button is a real choice, so persist it the way
+// A style picked with the button is a real choice, so persist it the way
 // the web form does - it used to live in RAM only and was lost on the next
 // reboot. The write is held back until the taps stop, so stepping through the
 // styles costs one flash write and never stalls the frame that shows the pick.
-#define TOUCH_STYLE_SAVE_DELAY_MS 2000
-static bool touchStyleSavePending = false;
-static uint8_t touchStyleToSave = 0;
-static unsigned long touchStyleSaveAt = 0;
+#define STYLE_SAVE_DELAY_MS 2000
+static bool styleSavePending = false;
+static uint8_t styleToSave = 0;
+static unsigned long styleSaveAt = 0;
 
-void advanceClockStyleFromTouch() {
+void advanceClockStyle() {
   settings.clockStyle = nextClockStyle(settings.clockStyle);
   resetClockAnimationState();
-  touchStyleSavePending = true;
-  touchStyleToSave = settings.clockStyle;
-  touchStyleSaveAt = millis();
-  Serial.print("Touch button: Clock style -> ");
+  styleSavePending = true;
+  styleToSave = settings.clockStyle;
+  styleSaveAt = millis();
+  Serial.print("Button: Clock style -> ");
   Serial.println(settings.clockStyle);
 }
 
 // Dropped if the style changed again by other means (HTTP, demo, undo).
-void flushTouchStyleSave() {
-  if (!touchStyleSavePending || millis() - touchStyleSaveAt < TOUCH_STYLE_SAVE_DELAY_MS) return;
-  touchStyleSavePending = false;
-  if (settings.clockStyle == touchStyleToSave) saveClockStyle();
+void flushStyleSave() {
+  if (!styleSavePending || millis() - styleSaveAt < STYLE_SAVE_DELAY_MS) return;
+  styleSavePending = false;
+  if (settings.clockStyle == styleToSave) saveClockStyle();
 }
-#endif
 
 #if TOUCH_BUTTON_ENABLED
-// Every tap acts at once: wake a dark panel, or step to the next clock style.
 void pollTouchTaps() {
-  while (checkTouchButtonPressed()) {
-    nextDisplayUpdate = 0; // draw the result now, not at the next frame slot
-    if (!handleTemporaryDisplayWake()) advanceClockStyleFromTouch();
-  }
+  while (checkTouchButtonPressed()) pressScreenButton();
 }
 #endif
 
 // Every style except Standard (1), Large (2) and Home Assistant moves between
 // minute changes.
 static bool isAnimatedClockStyle(uint8_t style) {
-  return isValidClockStyle(style) && style != 1 && style != 2 && style != HA_STYLE_ID;
+  return isValidClockStyle(style) && style != 1 && style != 2 &&
+         (style != HA_STYLE_ID || settings.marioScreens);
 }
 
 // Returns optimal refresh rate in Hz for the selected clock
@@ -231,11 +230,14 @@ int getOptimalRefreshRate() {
     return settings.refreshRateHz;
   }
 
+  uint8_t style = activeScreenStyle();
+  if (style == PRINTER_STYLE_ID || style == MEDIA_STYLE_ID) return 25;
+
   // Auto mode - boost while an animation is in motion
-  if (settings.boostAnimationRefresh && isAnimationActive()) return 60;
+  if (settings.boostAnimationRefresh && style == settings.clockStyle && isAnimationActive()) return 60;
   // 20 Hz keeps character movement smooth; static clocks (Standard, Large,
   // Home Assistant) only need to follow the colon
-  return isAnimatedClockStyle(settings.clockStyle) ? 20 : 2;
+  return isAnimatedClockStyle(style) ? 20 : 2;
 }
 
 // --- Clock screen rotation ---
@@ -318,6 +320,8 @@ void cycleClockScreens() {
         case 18: displayClockWithLife(); break;
         case 19: displayClockWithDragonBall(); break;
         case 30: displayClockWithHomeAssistant(); break;
+        case 31: displayPrinterScreen(); break;
+        case 32: displayMediaScreen(); break;
     }
 }
 
@@ -451,6 +455,7 @@ void loop() {
 
   weatherLoop();
   haLoop();
+  screensLoop();
 
 #if TOUCH_BUTTON_ENABLED
   // Handle touch button gestures
@@ -459,8 +464,8 @@ void loop() {
 #endif
   // Taps: next clock style
   pollTouchTaps();
-  flushTouchStyleSave();
 #endif
+  flushStyleSave();
 
   // Retry NTP sync periodically if not synced
   if (!ntpSynced && millis() - lastNtpSyncTime > 30000) {
@@ -519,13 +524,17 @@ void loop() {
     display.clearDisplay();
 
     // The clocks only advance displayed_hour/min while they are drawn, so
-    // coming back from display-off they hold a stale time.
+    // coming back from display-off or another screen they hold a stale time.
+    static uint8_t shownStyle = 255;
+    uint8_t style = activeScreenStyle();
+    if (style != shownStyle) clockWasShown = false;
+    shownStyle = style;
     if (!clockWasShown) {
       resetClockAnimationState();
       struct tm now_tm;
       if (peekLocalTime(&now_tm)) syncDisplayedTime(&now_tm);
     }
-    switch (settings.clockStyle) {
+    switch (style) {
     case 0:
       displayClockWithMario();
       break;
@@ -574,6 +583,12 @@ void loop() {
       break;
     case 30:
       displayClockWithHomeAssistant();
+      break;
+    case 31:
+      displayPrinterScreen();
+      break;
+    case 32:
+      displayMediaScreen();
       break;
     default:
       displayStandardClock();

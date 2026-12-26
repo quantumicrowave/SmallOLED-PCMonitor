@@ -69,6 +69,8 @@ void displayLargeClock();
 void displayClockWithMario();
 void updateMarioAnimation(struct tm* timeinfo);
 void drawMario(int x, int y, bool facingRight, int frame, bool jumping);
+void drawCoinSprite(int cx, int cy, uint8_t frame);
+void drawGoomba(int x, int y, int frame, bool squashing);
 
 // ========== Space Invaders Clock ==========
 void displayClockWithSpaceInvader();
@@ -137,8 +139,10 @@ void resetDinoAnimation();
 // ========== Weather Clock ==========
 void displayClockWithWeather();
 
-// ========== Home Assistant Clock ==========
+// ========== Home Assistant screens ==========
 void displayClockWithHomeAssistant();
+void displayPrinterScreen();
+void displayMediaScreen();
 
 // ========== Game of Life Clock ==========
 void displayClockWithLife();

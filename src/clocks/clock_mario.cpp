@@ -475,13 +475,14 @@ static void updateCoins() {
   }
 }
 
-// Draw a spinning coin sprite
 static void drawCoin(MarioCoin& c) {
-  if (!c.active) return;
-  int cx = (int)c.x;
-  int cy = (int)c.y;
+  if (c.active) drawCoinSprite((int)c.x, (int)c.y, c.frame);
+}
+
+// Draw a spinning coin sprite
+void drawCoinSprite(int cx, int cy, uint8_t frame) {
   // Spinning coin: alternates between wide and narrow
-  if ((c.frame / 3) % 2 == 0) {
+  if ((frame / 3) % 2 == 0) {
     // Wide phase (4x6)
     display.fillRect(cx, cy + 1, 4, 4, DISPLAY_WHITE);
     display.fillRect(cx + 1, cy, 2, 6, DISPLAY_WHITE);

@@ -48,6 +48,8 @@ void handleLedBrightness();
 void handleDebugFramebuffer();
 #endif
 void handleSetClockStyle();
+void handleSetScreen();
+void handleNextScreen();
 void handleDragonBallDemo();
 void handleReboot();
 

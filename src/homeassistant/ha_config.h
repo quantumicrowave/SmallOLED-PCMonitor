@@ -22,16 +22,23 @@
 #define HA_DEFAULT_PORT 8123
 
 struct HaConfig {
-  char host[64];        // empty = not set up
+  char host[64];           // empty = not set up
   uint16_t port;
-  char token[256];      // long-lived access token (about 183 characters)
-  char tempEntity[80];  // empty = not shown
+  char token[256];         // long-lived access token (about 183 characters)
+  char tempEntity[80];     // empty = not shown
   char humEntity[80];
+  char printerEntity[80];  // print status sensor of the Bambu Lab integration
+  char mediaEntity[80];
+  char lightEntities[200]; // comma separated, consulted during sleep hours
 };
 
-inline bool haConfigReady(const HaConfig& c) {
-  return c.host[0] && c.token[0] && (c.tempEntity[0] || c.humEntity[0]);
+inline bool haServerReady(const HaConfig& c) { return c.host[0] && c.token[0]; }
+inline bool haRoomReady(const HaConfig& c) {
+  return haServerReady(c) && (c.tempEntity[0] || c.humEntity[0]);
 }
+inline bool haPrinterReady(const HaConfig& c) { return haServerReady(c) && c.printerEntity[0]; }
+inline bool haMediaReady(const HaConfig& c) { return haServerReady(c) && c.mediaEntity[0]; }
+inline bool haLightsReady(const HaConfig& c) { return haServerReady(c) && c.lightEntities[0]; }
 
 // Copies `in` without surrounding whitespace; false when it does not fit
 inline bool haCopyTrimmed(char* out, size_t size, const char* in) {
@@ -90,23 +97,67 @@ inline bool haValidToken(const char* s) {
   return true;
 }
 
+// Splits off the next entry of a comma or space separated list. Returns the
+// rest of the list, or nullptr when there was no entry left. An entry that does
+// not fit comes back empty.
+inline const char* haNextEntity(const char* list, char* out, size_t size) {
+  while (*list == ',' || isspace((unsigned char)*list)) list++;
+  if (!*list) return nullptr;
+  size_t len = strcspn(list, ", \t\r\n");
+  bool fits = len < size;
+  if (fits) memcpy(out, list, len);
+  out[fits ? len : 0] = '\0';
+  return list + len;
+}
+
+// What a form or a file asks for. nullptr counts as empty.
+struct HaForm {
+  const char* address;
+  const char* token;
+  const char* temp;
+  const char* hum;
+  const char* printer;
+  const char* media;
+  const char* lights;
+};
+
+inline bool haTakeEntity(char* out, size_t size, const char* in, const char* domain) {
+  if (!haCopyTrimmed(out, size, in ? in : "")) return false;
+  if (!out[0]) return true;
+  return haValidEntity(out) && (!domain || !strncmp(out, domain, strlen(domain)));
+}
+
 // Checks new settings and stores them in `cfg`. An empty token keeps the saved
 // one, unless the address changed; an empty address removes everything the
 // device knows about the server. Returns an error for the user and leaves `cfg`
 // alone when something is wrong.
-inline const char* haUpdateConfig(HaConfig& cfg, const char* address, const char* token,
-                                  const char* tempEntity, const char* humEntity) {
+inline const char* haUpdateConfig(HaConfig& cfg, const HaForm& form) {
   HaConfig next = {};
-  const char* err = haParseAddress(address, next.host, sizeof(next.host), &next.port);
+  const char* err = haParseAddress(form.address ? form.address : "", next.host, sizeof(next.host),
+                                   &next.port);
   if (err) return err;
-  if (!haCopyTrimmed(next.token, sizeof(next.token), token) || !haValidToken(next.token))
+  if (!haCopyTrimmed(next.token, sizeof(next.token), form.token ? form.token : "") ||
+      !haValidToken(next.token))
     return "That is not a Home Assistant access token";
-  if (!haCopyTrimmed(next.tempEntity, sizeof(next.tempEntity), tempEntity) ||
-      (next.tempEntity[0] && !haValidEntity(next.tempEntity)))
+  if (!haTakeEntity(next.tempEntity, sizeof(next.tempEntity), form.temp, nullptr))
     return "Temperature entity must look like sensor.living_room_temperature";
-  if (!haCopyTrimmed(next.humEntity, sizeof(next.humEntity), humEntity) ||
-      (next.humEntity[0] && !haValidEntity(next.humEntity)))
+  if (!haTakeEntity(next.humEntity, sizeof(next.humEntity), form.hum, nullptr))
     return "Humidity entity must look like sensor.living_room_humidity";
+  if (!haTakeEntity(next.printerEntity, sizeof(next.printerEntity), form.printer, "sensor."))
+    return "Printer entity must be the print status sensor, like sensor.a1_print_status";
+  if (!haTakeEntity(next.mediaEntity, sizeof(next.mediaEntity), form.media, "media_player."))
+    return "Media player must look like media_player.laptop";
+  const char* list = form.lights ? form.lights : "";
+  char one[80];
+  size_t used = 0;
+  while ((list = haNextEntity(list, one, sizeof(one)))) {
+    if (!haValidEntity(one)) return "Lights must look like light.bedroom, light.desk";
+    size_t need = strlen(one) + (used ? 1 : 0);
+    if (used + need >= sizeof(next.lightEntities))
+      return "Too many lights: use a light group from Home Assistant instead";
+    used += snprintf(next.lightEntities + used, sizeof(next.lightEntities) - used, "%s%s",
+                     used ? "," : "", one);
+  }
   if (!next.host[0]) {
     next.token[0] = '\0';
   } else if (!next.token[0] && cfg.token[0]) {

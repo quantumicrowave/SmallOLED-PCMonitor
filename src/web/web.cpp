@@ -16,6 +16,8 @@
 #include "../timezones.h"
 #include "../weather/weather.h"
 #include "../homeassistant/homeassistant.h"
+#include "../homeassistant/ha_parse.h"
+#include "../screens/screens.h"
 #include "web_pages.h"
 #include <WebServer.h>
 #include <Update.h>
@@ -48,6 +50,12 @@ extern float measuredFps;
 // device's own page (or a non-browser client) can get these requests through.
 static bool fromOwnPage() {
  return server.header("X-SmallOLED") == "1";
+}
+
+static String clockValue(uint16_t minutes) {
+ char s[8];
+ snprintf(s, sizeof(s), "%02d:%02d", minutes / 60 % 24, minutes % 60);
+ return s;
 }
 
 static String haAddress() {
@@ -91,6 +99,8 @@ void setupWebServer() {
  server.on("/api/debug/fb", HTTP_GET, handleDebugFramebuffer);
 #endif
  server.on("/api/clock/style", HTTP_GET, handleSetClockStyle);
+ server.on("/api/screen", HTTP_GET, handleSetScreen);
+ server.on("/api/screen/next", HTTP_GET, handleNextScreen);
  server.on("/api/dragonball/demo", HTTP_GET, handleDragonBallDemo);
  server.on("/api/reboot", HTTP_GET, handleReboot);
 
@@ -189,9 +199,15 @@ void handleStatus() {
  if (weather.valid) doc["weatherAgeSeconds"] = (millis() - weather.fetchedAt) / 1000;
  // Indexed by HaStatus
  static const char* const HA_STATUS[] = {"waiting", "ok", "no_connection", "bad_token", "unknown_entity", "bad_reply"};
- HaData home = getHaData();
- doc["haStatus"] = haConfigured() ? HA_STATUS[home.status] : "not_configured";
- if (home.hasData) doc["haAgeSeconds"] = (millis() - home.fetchedAt) / 1000;
+ HaData room = getHaData();
+ doc["haStatus"] = haRoomConfigured() ? HA_STATUS[room.status] : "not_configured";
+ if (room.hasData) doc["haAgeSeconds"] = (millis() - room.fetchedAt) / 1000;
+ doc["haPrinterStatus"] = haPrinterConfigured() ? HA_STATUS[getHaPrinter().status] : "not_configured";
+ doc["haMediaStatus"] = haMediaConfigured() ? HA_STATUS[getHaMedia().status] : "not_configured";
+ doc["haLightsStatus"] = haLightsReady(settings.ha) ? HA_STATUS[getHaLights().status] : "not_configured";
+ doc["screen"] = activeScreenName();
+ doc["sleepHours"] = sleepWindowOpen();
+ doc["sleeping"] = sleepActive();
 #if VIZ_DEBUG_FB
  doc["fps"] = measuredFps;
 #endif
@@ -307,6 +323,27 @@ void handleDebugFramebuffer() {
  server.sendContent((const char *)rows, sizeof(rows));
 }
 #endif
+
+// GET /api/screen/next - one press of the button: wake a dark display, otherwise
+// move on. Meant for a wireless button that Home Assistant handles.
+void handleNextScreen() {
+ pressScreenButton();
+ server.sendHeader("Access-Control-Allow-Origin", "*");
+ server.send(200, "application/json",
+             String("{\"success\":true,\"screen\":\"") + activeScreenName() + "\"}");
+}
+
+// GET /api/screen?name=clock|room|printer|media|auto - show one screen for the
+// configured hold time, or return to the automatic choice.
+void handleSetScreen() {
+ server.sendHeader("Access-Control-Allow-Origin", "*");
+ if (!selectScreen(server.arg("name").c_str())) {
+   server.send(400, "application/json", "{\"error\":\"name must be clock, room, printer, media or auto, and set up\"}");
+   return;
+ }
+ server.send(200, "application/json",
+             String("{\"success\":true,\"screen\":\"") + activeScreenName() + "\"}");
+}
 
 // GET /api/clock/style?id=<style> - switch the active clock animation.
 // Ids are a sparse set (see CLOCK_STYLES in main.cpp), not a range.
@@ -611,10 +648,23 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "DSP_CLOCKSTYLE_18")) { out = String(settings.clockStyle == 18 ? "block" : "none"); return true; }
   if (!strcmp(n, "DSP_CLOCKSTYLE_19")) { out = String(settings.clockStyle == 19 ? "block" : "none"); return true; }
   if (!strcmp(n, "DSP_CLOCKSTYLE_14")) { out = String(settings.clockStyle == 14 ? "block" : "none"); return true; }
-  if (!strcmp(n, "DSP_CLOCKSTYLE_30")) { out = String(settings.clockStyle == 30 ? "block" : "none"); return true; }
+  if (!strcmp(n, "SEL_CLOCKSTYLE_31")) { out = String(settings.clockStyle == 31 ? "selected" : ""); return true; }
+  if (!strcmp(n, "SEL_CLOCKSTYLE_32")) { out = String(settings.clockStyle == 32 ? "selected" : ""); return true; }
   if (!strcmp(n, "V_HAURL")) { out = haAddress(); return true; }
   if (!strcmp(n, "V_HATEMP")) { out = settings.ha.tempEntity; return true; }
   if (!strcmp(n, "V_HAHUM")) { out = settings.ha.humEntity; return true; }
+  if (!strcmp(n, "V_HAPRINTER")) { out = settings.ha.printerEntity; return true; }
+  if (!strcmp(n, "V_HAMEDIA")) { out = settings.ha.mediaEntity; return true; }
+  if (!strcmp(n, "V_HALIGHTS")) { out = settings.ha.lightEntities; out.replace(",", ", "); return true; }
+  if (!strcmp(n, "CHK_PRINTERAUTO")) { out = settings.printerAuto ? "checked" : ""; return true; }
+  if (!strcmp(n, "CHK_MEDIAAUTO")) { out = settings.mediaAuto ? "checked" : ""; return true; }
+  if (!strcmp(n, "CHK_MARIOSCREENS")) { out = settings.marioScreens ? "checked" : ""; return true; }
+  if (!strcmp(n, "SEL_BUTTONSTYLES_0")) { out = settings.buttonStyles ? "" : "selected"; return true; }
+  if (!strcmp(n, "SEL_BUTTONSTYLES_1")) { out = settings.buttonStyles ? "selected" : ""; return true; }
+  if (!strcmp(n, "V_SCREENHOLD")) { out = String(settings.screenHold); return true; }
+  if (!strcmp(n, "CHK_SLEEPENABLED")) { out = settings.sleepEnabled ? "checked" : ""; return true; }
+  if (!strcmp(n, "V_SLEEPSTART")) { out = clockValue(settings.sleepStart); return true; }
+  if (!strcmp(n, "V_SLEEPEND")) { out = clockValue(settings.sleepEnd); return true; }
   if (!strcmp(n, "P_HATOKEN")) { out = settings.ha.token[0] ? "Saved - leave empty to keep it" : "Paste the token here"; return true; }
   if (!strcmp(n, "V_WEATHERLAT")) { out = weatherConfigured() ? String(settings.weatherLat, 4) : String(""); return true; }
   if (!strcmp(n, "V_WEATHERLON")) { out = weatherConfigured() ? String(settings.weatherLon, 4) : String(""); return true; }
@@ -920,8 +970,12 @@ void handleSave() {
  // Checked first so a typo is reported before anything has been changed
  HaConfig ha = settings.ha;
  if (server.hasArg("haUrl")) {
- const char* err = haUpdateConfig(ha, server.arg("haUrl").c_str(), server.arg("haToken").c_str(),
-                                  server.arg("haTempEntity").c_str(), server.arg("haHumEntity").c_str());
+ // Copies, because the form only points at them
+ String url = server.arg("haUrl"), token = server.arg("haToken"), temp = server.arg("haTempEntity"),
+        hum = server.arg("haHumEntity"), printer = server.arg("haPrinterEntity"),
+        media = server.arg("haMediaEntity"), lights = server.arg("haLightEntities");
+ const char* err = haUpdateConfig(ha, {url.c_str(), token.c_str(), temp.c_str(), hum.c_str(),
+                                       printer.c_str(), media.c_str(), lights.c_str()});
  if (err) {
  server.send(400, "application/json", String("{\"success\":false,\"message\":\"") + err + "\"}");
  return;
@@ -1226,6 +1280,16 @@ void handleSave() {
  settings.ha = ha;
  haSettingsChanged();
  }
+ if (server.hasArg("haUrl")) {  // the checkboxes below are on the same page
+ settings.printerAuto = server.hasArg("printerAuto");
+ settings.mediaAuto = server.hasArg("mediaAuto");
+ settings.marioScreens = server.hasArg("marioScreens");
+ settings.sleepEnabled = server.hasArg("sleepEnabled");
+ settings.buttonStyles = server.arg("buttonStyles") == "1";
+ settings.screenHold = constrain(server.arg("screenHold").toInt(), 5L, 3600L);
+ haParseClock(server.arg("sleepStart").c_str(), &settings.sleepStart);
+ haParseClock(server.arg("sleepEnd").c_str(), &settings.sleepEnd);
+ }
  if (server.hasArg("lifeClockPos")) {
  settings.lifeClockPos = server.arg("lifeClockPos").toInt();
  }
@@ -1448,6 +1512,17 @@ void handleExportConfig() {
  json += "\"haUrl\":\"" + haAddress() + "\",";
  json += "\"haTempEntity\":\"" + String(settings.ha.tempEntity) + "\",";
  json += "\"haHumEntity\":\"" + String(settings.ha.humEntity) + "\",";
+ json += "\"haPrinterEntity\":\"" + String(settings.ha.printerEntity) + "\",";
+ json += "\"haMediaEntity\":\"" + String(settings.ha.mediaEntity) + "\",";
+ json += "\"haLightEntities\":\"" + String(settings.ha.lightEntities) + "\",";
+ json += "\"printerAuto\":" + String(settings.printerAuto ? "true" : "false") + ",";
+ json += "\"mediaAuto\":" + String(settings.mediaAuto ? "true" : "false") + ",";
+ json += "\"marioScreens\":" + String(settings.marioScreens ? "true" : "false") + ",";
+ json += "\"buttonStyles\":" + String(settings.buttonStyles ? "true" : "false") + ",";
+ json += "\"screenHold\":" + String(settings.screenHold) + ",";
+ json += "\"sleepEnabled\":" + String(settings.sleepEnabled ? "true" : "false") + ",";
+ json += "\"sleepStart\":\"" + clockValue(settings.sleepStart) + "\",";
+ json += "\"sleepEnd\":\"" + clockValue(settings.sleepEnd) + "\",";
  json += "\"tronShowGrid\":" + String(settings.tronShowGrid ? "true" : "false") + ",";
  json += "\"tronShowBorder\":" + String(settings.tronShowBorder ? "true" : "false");
 
@@ -1546,7 +1621,8 @@ void handleImportConfig() {
  const char* err = haParseAddress(url, host, sizeof(host), &port);
  if (!err) {
  if (strcmp(host, ha.host) || port != ha.port) ha.token[0] = '\0';
- err = haUpdateConfig(ha, url, doc["haToken"] | "", doc["haTempEntity"] | "", doc["haHumEntity"] | "");
+ err = haUpdateConfig(ha, {url, doc["haToken"], doc["haTempEntity"], doc["haHumEntity"],
+                           doc["haPrinterEntity"], doc["haMediaEntity"], doc["haLightEntities"]});
  }
  if (err) {
  server.send(400, "application/json", String("{\"success\":false,\"message\":\"") + err + "\"}");
@@ -1683,6 +1759,14 @@ void handleImportConfig() {
  settings.ha = ha;
  haSettingsChanged();
  }
+ settings.printerAuto = doc["printerAuto"] | settings.printerAuto;
+ settings.mediaAuto = doc["mediaAuto"] | settings.mediaAuto;
+ settings.marioScreens = doc["marioScreens"] | settings.marioScreens;
+ settings.buttonStyles = doc["buttonStyles"] | settings.buttonStyles;
+ settings.screenHold = constrain(doc["screenHold"] | (int)settings.screenHold, 5, 3600);
+ settings.sleepEnabled = doc["sleepEnabled"] | settings.sleepEnabled;
+ haParseClock(doc["sleepStart"], &settings.sleepStart);
+ haParseClock(doc["sleepEnd"], &settings.sleepEnd);
  if (!doc["tronShowGrid"].isNull()) settings.tronShowGrid = doc["tronShowGrid"];
  if (!doc["tronShowBorder"].isNull()) settings.tronShowBorder = doc["tronShowBorder"];
  // An imported file can carry anything, so clamp before persisting.

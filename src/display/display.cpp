@@ -8,6 +8,7 @@
 #include "display.h"
 #include "../config/config.h"
 #include "../config/settings.h"
+#include "../screens/screens.h"
 #include <time.h>
 
 bool peekLocalTime(struct tm *info); // main.cpp
@@ -46,9 +47,6 @@ static uint16_t suppressedWakeCount = 0;
 // Provisioning is on screen - hold the panel readable until the reboot that
 // ends provisioning.
 static bool provisioningOverride = false;
-// Game mode is on screen - hold normal brightness and keep the schedule out
-// until the game ends.
-static bool gameOverride = false;
 
 #if TOUCH_BUTTON_ENABLED
 static bool temporaryWakeActive = false;
@@ -100,6 +98,12 @@ static bool resolveScheduledBrightness(uint8_t &targetBrightness,
                                        bool &isDimPeriod) {
   targetBrightness = sanitizeBrightnessValue(settings.displayBrightness);
   isDimPeriod = false;
+
+  if (sleepActive()) {
+    targetBrightness = 0;
+    isDimPeriod = true;
+    return true;
+  }
 
   if (!settings.enableScheduledDimming) {
     return true;
@@ -211,7 +215,7 @@ bool refreshDisplayBrightnessNow() {
   }
 #endif
 
-  if (displayForcedOff || provisioningOverride || gameOverride) {
+  if (displayForcedOff || provisioningOverride) {
     return true;
   }
 
@@ -240,7 +244,7 @@ void checkScheduledBrightness() {
   }
 #endif
 
-  if (displayForcedOff || provisioningOverride || gameOverride) {
+  if (displayForcedOff || provisioningOverride) {
     return;
   }
 
@@ -334,25 +338,6 @@ void ensureDisplayVisible() {
 
 // Number of wake-ups the confirmation step above has thrown away. Stays 0 on a
 // healthy device; anything else means the clock is being read wrong.
-// Starting a game is a deliberate act at the device, so it also lifts an HTTP
-// display-off and a temporary wake; leaving re-applies the schedule at once.
-void setDisplayGameOverride(bool on) {
-  if (gameOverride == on) return;
-  gameOverride = on;
-  if (!on) {
-    refreshDisplayBrightnessNow();
-    return;
-  }
-  displayForcedOff = false;
-  pendingBrightenValid = false;
-#if TOUCH_BUTTON_ENABLED
-  temporaryWakeActive = false;
-#endif
-  uint8_t brightness = sanitizeBrightnessValue(settings.displayBrightness);
-  if (brightness == 0) brightness = PROVISIONING_MIN_BRIGHTNESS;
-  applyBrightnessLevel(brightness);
-}
-
 uint16_t getSuppressedScheduleWakeCount() {
   return suppressedWakeCount;
 }
@@ -402,8 +387,9 @@ bool handleTemporaryDisplayWake() {
   }
 
   if (temporaryWakeActive) {
+    // Awake already: the press keeps it on and does what it does by day
     temporaryWakeExpiry = millis() + TEMPORARY_WAKE_DURATION_MS;
-    return true;
+    return false;
   }
 
   if (lastAppliedBrightness != 0) {

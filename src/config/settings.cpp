@@ -346,6 +346,17 @@ void loadSettings() {
   preferences.getString("haToken", settings.ha.token, sizeof(settings.ha.token));
   preferences.getString("haTemp", settings.ha.tempEntity, sizeof(settings.ha.tempEntity));
   preferences.getString("haHum", settings.ha.humEntity, sizeof(settings.ha.humEntity));
+  preferences.getString("haPrinter", settings.ha.printerEntity, sizeof(settings.ha.printerEntity));
+  preferences.getString("haMedia", settings.ha.mediaEntity, sizeof(settings.ha.mediaEntity));
+  preferences.getString("haLights", settings.ha.lightEntities, sizeof(settings.ha.lightEntities));
+  settings.printerAuto = preferences.getBool("printerAuto", true);
+  settings.mediaAuto = preferences.getBool("mediaAuto", true);
+  settings.marioScreens = preferences.getBool("marioScreens", true);
+  settings.buttonStyles = preferences.getBool("buttonStyles", false);
+  settings.screenHold = preferences.getUShort("screenHold", 120);
+  settings.sleepEnabled = preferences.getBool("sleepOn", false);
+  settings.sleepStart = preferences.getUShort("sleepStart", 23 * 60);
+  settings.sleepEnd = preferences.getUShort("sleepEnd", 7 * 60);
 
   bool brightnessSettingsSanitized = false;
   uint8_t sanitizedDisplayBrightness =
@@ -512,6 +523,17 @@ void saveSettings() {
   preferences.putString("haToken", settings.ha.token);
   preferences.putString("haTemp", settings.ha.tempEntity);
   preferences.putString("haHum", settings.ha.humEntity);
+  preferences.putString("haPrinter", settings.ha.printerEntity);
+  preferences.putString("haMedia", settings.ha.mediaEntity);
+  preferences.putString("haLights", settings.ha.lightEntities);
+  preferences.putBool("printerAuto", settings.printerAuto);
+  preferences.putBool("mediaAuto", settings.mediaAuto);
+  preferences.putBool("marioScreens", settings.marioScreens);
+  preferences.putBool("buttonStyles", settings.buttonStyles);
+  preferences.putUShort("screenHold", settings.screenHold);
+  preferences.putBool("sleepOn", settings.sleepEnabled);
+  preferences.putUShort("sleepStart", settings.sleepStart);
+  preferences.putUShort("sleepEnd", settings.sleepEnd);
 
   // Save network configuration
   preferences.putString("deviceName", settings.deviceName);
