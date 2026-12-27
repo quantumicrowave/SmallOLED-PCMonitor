@@ -270,6 +270,8 @@ static HaStatus fetchGroup(uint8_t group, IPAddress ip, HaStatus status) {
     case GROUP_PRINTER: {
       HaPrinter d = {};
       if (reachable) status = fetchPrinter(ip, d);
+      HaPrinter last = getHaPrinter();
+      d.stateSince = last.hasData && !strcmp(last.state, d.state) ? last.stateSince : millis();
       publish(printer, d, status);
       break;
     }

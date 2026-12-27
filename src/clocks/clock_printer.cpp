@@ -1,8 +1,8 @@
 /*
  * SmallOLED-PCMonitor - 3D printer screen (style 31)
  *
- * The time left of a Bambu Lab print in large digits, the time it will be
- * ready beside it and the progress as a bar. The top line has the
+ * The time left of a Bambu Lab print in large digits, the percentage and
+ * the finishing time beside it and the progress as a bar. The top line has the
  * name of the job, taking turns with whatever else the printer is busy with.
  */
 
@@ -17,12 +17,13 @@
 #define NUMBER_Y 20
 #define NUMBER_H 28
 #define BAR_Y 56
+#define ALERT_FLASH_MS (5 * 60000UL)  // after that the strip stays lit
 
 // Pausing and failing are what one wants to notice from across the room
-static void drawAlert(const char* s) {
+static void drawAlert(const char* s, bool flash) {
   static Marquee m;
   drawMarquee(m, 2, TOP_W, s);
-  if ((millis() / 600) % 2) return;
+  if (flash && (millis() / 600) % 2) return;
   for (int y = 0; y < 12; y++)
     for (int x = 0; x < TOP_W + 2; x++)
       display.drawPixel(x, y, display.getPixel(x, y) ? DISPLAY_BLACK : DISPLAY_WHITE);
@@ -97,7 +98,8 @@ void displayPrinterScreen() {
     centredText(SCREEN_WIDTH / 2, 2, problem);
   } else {
     if (paused || failed) {
-      drawAlert(failed ? "Print failed" : p.stage[0] ? p.stage : "Paused");
+      drawAlert(failed ? "Print failed" : p.stage[0] ? p.stage : "Paused",
+                millis() - p.stateSince < ALERT_FLASH_MS);
     } else {
       static Marquee name, stage;
       const char* doing = p.stage[0] ? p.stage : preparing ? "Preparing" : "";
@@ -107,22 +109,23 @@ void displayPrinterScreen() {
     drawCornerClock();
   }
 
-  // --- The number, and what it means ---
-  const char* note = nullptr;
+  // --- The number, with the percentage and the finishing time beside it ---
   if (done) {
     drawBigNumber(1, NUMBER_Y, "Done", 4);
   } else if (!failed && p.remaining.valid && p.remaining.value > 0) {
     drawTimeLeft(p.remaining.value);
+    char s[16];
+    if (p.progress.valid) {
+      snprintf(s, sizeof(s), "%.0f%%", constrain(p.progress.value, 0.0f, 100.0f));
+      rightText(SCREEN_WIDTH - 1, NUMBER_Y + 4, s);
+    }
     time_t end = time(nullptr) + (time_t)(p.remaining.value * 60);
     struct tm t;
     localtime_r(&end, &t);
-    if (paused) {
-      note = "paused";
-    } else if (t.tm_year > 120) {
-      char at[16];
-      clockText(at, sizeof(at), t, false);
-      rightText(SCREEN_WIDTH - 1, NUMBER_Y + 4, "ready");
-      rightText(SCREEN_WIDTH - 1, NUMBER_Y + 15, at);
+    // A paused print has no finishing time: it would move on with the clock
+    if (!paused && t.tm_year > 120) {
+      clockText(s, sizeof(s), t, false);
+      rightText(SCREEN_WIDTH - 1, NUMBER_Y + 15, s);
     }
   } else {
     // Nothing known about the time yet, or any more
@@ -132,9 +135,7 @@ void displayPrinterScreen() {
     display.setTextSize(2);
     display.setCursor(x + 4, NUMBER_Y);
     display.print('%');
-    note = failed ? "failed" : paused ? "paused" : nullptr;
   }
-  if (note) rightText(SCREEN_WIDTH - 1, NUMBER_Y + 4, note);
 
   drawBar(0, BAR_Y, SCREEN_WIDTH, 7, p.progress.valid ? p.progress.value / 100.0f : 0);
 }

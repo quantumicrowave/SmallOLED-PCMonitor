@@ -53,6 +53,7 @@ struct HaPrinter {
   bool hasData;
   unsigned long fetchedAt;
   char state[16];     // running, pause, finish, failed, idle, offline, prepare, ...
+  unsigned long stateSince;  // millis() when it was first seen in this state
   char stage[48];     // readable, "Changing filament"; empty while simply printing
   char task[64];
   HaReading progress;   // %
