@@ -33,8 +33,11 @@
 #define SNAKE_MAX_LEN 24             // hard ceiling on body cells
 #define SNAKE_DIGIT_W 16             // size-3 digit obstacle width
 #define SNAKE_DIGIT_H 21             // size-3 digit obstacle height
-#define SNAKE_TIME_Y_TOP 16          // digit top when the date is shown
-#define SNAKE_TIME_Y_CENTER 21       // digit top when centred (date off)
+// Row and digits are centred together. Digit tops a multiple of the cell size
+// apart from each other keep the snake's distance to them the same.
+#define SNAKE_ROW_Y 16               // date or room readings
+#define SNAKE_TIME_Y_ROW 28          // digit top below that row
+#define SNAKE_TIME_Y_CENTER 21       // digit top without it
 #define SNAKE_TRIGGER_SECOND 56
 #define SNAKE_PELLET_PITCH 3         // pellet grid pitch (matches size-3 glyph)
 #define SNAKE_PELLETS_PER_DIGIT 5    // how many pellets a digit leaves behind
@@ -95,7 +98,7 @@ static bool snake_triggered = false;
 static unsigned long last_snake_update = 0;
 static bool snake_init_done = false;
 
-// The row at the top holds the date, the room readings, or both in turn: a bite
+// The row above the time holds the date, the room readings, or both in turn: a bite
 // flips it over, and the readings count up from zero like a score.
 #define SNAKE_COUNT_MS 850
 static bool snake_row = false;           // there is one
@@ -110,15 +113,14 @@ static void snakeRowBite() {
 
 // ========== Geometry helpers ==========
 static int snakeTimeY() {
-  // Date shown: digits sit just under the top date row. Date off: centre them.
-  return snake_row ? SNAKE_TIME_Y_TOP : SNAKE_TIME_Y_CENTER;
+  return snake_row ? SNAKE_TIME_Y_ROW : SNAKE_TIME_Y_CENTER;
 }
 
 static void snakeBounds(int &minx, int &maxx, int &miny, int &maxy) {
   int inset = settings.snakeWallBorder ? 1 : 0;
   minx = inset;
   maxx = SGRID_W - 1 - inset;
-  miny = (snake_row ? 3 : 0) + inset;  // keep clear of a top date
+  miny = inset;
   maxy = SGRID_H - 1 - inset;
 }
 
@@ -130,9 +132,18 @@ static bool snakePointInDigit(int px, int py, int idx) {
          py >= gy - 1 && py < gy + SNAKE_DIGIT_H + 1;
 }
 
-// True if the cell sits on a clock digit. The digit being eaten or vacated is
+// True if the cell touches the box
+static bool snakeCellInBox(int cx, int cy, int x, int y, int w, int h) {
+  int px = cx * SCELL, py = cy * SCELL;  // a cell is drawn 3 pixels wide
+  return px + 2 >= x && px < x + w && py + 2 >= y && py < y + h;
+}
+
+// True if the cell sits on a clock digit, the row above or AM/PM. The digit being eaten or vacated is
 // excluded so the snake can move freely through that spot.
 static bool snakeCellOnDigit(int cx, int cy) {
+  // Down to the digits, so that it does not squeeze through between the two
+  if (snake_row && snakeCellInBox(cx, cy, 33, SNAKE_ROW_Y - 1, 61, SNAKE_TIME_Y_ROW - SNAKE_ROW_Y)) return true;
+  if (!settings.use24Hour && snakeCellInBox(cx, cy, 109, snakeTimeY() - 1, 13, 9)) return true;
   int pcx = cx * SCELL + 1;
   int pcy = cy * SCELL + 1;
   for (int k = 0; k < 4; k++) {
@@ -566,22 +577,21 @@ void displayClockWithSnake() {
 
   int gy = snakeTimeY();
 
-  // Optional row (top)
+  // Optional row
   if (reading && (snake_row_reading || !settings.snakeShowDate)) {
     char line[12];
     countedLine(room, (millis() - snake_row_since) / (float)SNAKE_COUNT_MS, line);
-    drawRow(line, 4);
+    drawRow(line, SNAKE_ROW_Y);
   } else if (snake_row) {
     char dateStr[12];
     formatDate(dateStr, sizeof(dateStr), timeinfo);
-    drawRow(dateStr, 4);
+    drawRow(dateStr, SNAKE_ROW_Y);
   }
-  drawMeridiemIndicator(110, 4, displayed_is_pm);
+  drawMeridiemIndicator(110, gy, displayed_is_pm);
 
   // Optional Nokia arena frame
   if (settings.snakeWallBorder) {
-    int top = snake_row ? 12 : 0;
-    display.drawRect(0, top, SCREEN_WIDTH, SCREEN_HEIGHT - top, DISPLAY_WHITE);
+    display.drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, DISPLAY_WHITE);
   }
 
   // Time digits (size 3). The digit being eaten is shown as its leftover

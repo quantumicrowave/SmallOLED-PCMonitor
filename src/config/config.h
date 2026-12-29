@@ -210,7 +210,8 @@ struct MarioFireball {
 #define ENCOUNTER_TIME_SCALE (ENCOUNTER_ANIM_SPEED / (float)MARIO_ANIM_SPEED)  // ~0.46
 #define JUMP_POWER -4.5
 #define GRAVITY 0.6
-#define TIME_Y 26
+#define MARIO_ROW_Y 8  // date or room readings
+#define TIME_Y 28
 #define MARIO_HEAD_OFFSET 10
 #define DIGIT_BOTTOM (TIME_Y + 21)
 
@@ -293,8 +294,9 @@ struct FragmentTarget {
 #define MAX_PONG_BALLS 2
 #define MAX_PONG_FRAGMENTS 40
 #define PONG_BALL_SIZE 2
-#define PONG_TIME_Y 16
-#define PONG_PLAY_AREA_TOP 10          // Above digits (ball can enter date area)
+#define PONG_ROW_Y 7                    // date or room readings
+#define PONG_TIME_Y 19
+#define PONG_PLAY_AREA_TOP 13          // Above digits (ball can enter date area)
 #define BREAKOUT_PADDLE_Y 60
 #define BREAKOUT_PADDLE_HEIGHT 2
 #define PONG_UPDATE_INTERVAL 20

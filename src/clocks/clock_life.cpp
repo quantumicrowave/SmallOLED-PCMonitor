@@ -106,10 +106,11 @@ static void lifeComputeLayout() {
   if (!settings.lifeSmallClock) {
     L.fs = 3;
     for (int i = 0; i < 5; i++) L.digitX[i] = DIGIT_X[i];
-    L.digitY = lifeRowShown() ? 18 : 21;
-    L.dateY = 4;
+    // Centred, together with the row above if there is one
+    L.digitY = lifeRowShown() ? 27 : 21;
+    L.dateY = 15;
     L.merX = 110;
-    L.merY = 4;
+    L.merY = L.digitY;
     L.key = smallCells * 2 + lifeRowShown();
     return;
   }

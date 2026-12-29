@@ -308,11 +308,11 @@ void displayStandardClock() {
   // Center time
   int time_width = 5 * 18;  // 5 chars * 18px
   int time_x = (SCREEN_WIDTH - time_width) / 2;
-  display.setCursor(time_x, 8);
+  display.setCursor(time_x, 7);
   display.print(timeStr);
 
   // AM/PM indicator for 12-hour format
-  drawMeridiemIndicator(110, 8, isPM);
+  drawMeridiemIndicator(110, 7, isPM);
 
   // Date and day of week. With the room readings on, the day moves up to the
   // date and leaves its line to them.
@@ -324,11 +324,11 @@ void displayStandardClock() {
   if (roomReading(1, room)) {
     char line[24];
     snprintf(line, sizeof(line), "%.3s %s", dayName, dateStr);
-    drawRow(line, 38);
-    drawRoomLine(room, 52);
+    drawRow(line, 37);
+    drawRoomLine(room, 51);
   } else {
-    drawRow(dateStr, 38);
-    drawRow(dayName, 52);
+    drawRow(dateStr, 37);
+    drawRow(dayName, 51);
   }
 
   // Draw no-WiFi icon if disconnected
@@ -357,6 +357,9 @@ void displayLargeClock() {
   formatTimeForDisplay(timeinfo.tm_hour, timeinfo.tm_min, displayHour,
                        displayMin, isPM);
 
+  RoomReading room;
+  bool reading = roomReading(2, room);
+
   // Large time display - size 4 (24px per char)
   display.setTextSize(4);
   char timeStr[6];
@@ -366,19 +369,17 @@ void displayLargeClock() {
 
   // Center time: 5 chars * 24px = 120px, centered in 128px
   int time_x = (SCREEN_WIDTH - 120) / 2;
-  display.setCursor(time_x, 4);
+  display.setCursor(time_x, reading ? 2 : 4);
   display.print(timeStr);
 
   // AM/PM indicator for 12-hour format lives in the bottom-right corner here,
   // so it does not collide with the oversized minute digits.
-  drawMeridiemIndicator(110, 54, isPM);
+  drawMeridiemIndicator(110, reading ? 55 : 54, isPM);
 
   // Date at bottom, below the room readings if those are on
   char dateStr[12];
   formatDate(dateStr, sizeof(dateStr), timeinfo);
-  RoomReading room;
-  bool reading = roomReading(2, room);
-  drawRow(dateStr, reading ? 56 : 54);
+  drawRow(dateStr, reading ? 55 : 54);
   if (reading) {
     // Centred as one line. The gap gives way when both are at their widest.
     int w = (int)strlen(room.tempText) * 12, h = (int)strlen(room.humText) * 12;
@@ -386,9 +387,9 @@ void displayLargeClock() {
     int x = (SCREEN_WIDTH + 2 - w - h - gap) / 2;
     display.setTextSize(2);
     display.setTextWrap(false);
-    display.setCursor(x, 37);
+    display.setCursor(x, 36);
     display.print(room.tempText);
-    display.setCursor(x + w + gap, 37);
+    display.setCursor(x + w + gap, 36);
     display.print(room.humText);
     display.setTextWrap(true);
   }

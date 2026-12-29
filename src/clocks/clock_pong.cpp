@@ -438,7 +438,7 @@ static void hitPongRow(int x) {
 static void drawPongRow(const char* date) {
   RoomReading room;
   if (!roomReading(5, room)) {
-    drawRow(date, 4);
+    drawRow(date, PONG_ROW_Y);
     return;
   }
   // Behind the wave the new text, ahead of it the old one, each in its own place
@@ -452,7 +452,7 @@ static void drawPongRow(const char* date) {
       long t = since - abs(pongRowHitX - (x0 + i * 6 + 2)) * PONG_ROW_WAVE_MS;
       if ((t >= 0) != isNew) continue;
       int hop = t >= 0 && t < PONG_ROW_HOP_MS ? (int)lroundf(3 * sinf(t * PI / PONG_ROW_HOP_MS)) : 0;
-      display.setCursor(x0 + i * 6, 4 - hop);
+      display.setCursor(x0 + i * 6, PONG_ROW_Y - hop);
       display.print(s[i]);
     }
   }
@@ -1127,7 +1127,7 @@ void displayClockWithPong() {
   char dateStr[12];
   formatDate(dateStr, sizeof(dateStr), timeinfo);
   drawPongRow(dateStr);
-  drawMeridiemIndicator(110, 4, displayed_is_pm);
+  drawMeridiemIndicator(110, PONG_ROW_Y, displayed_is_pm);
 
   // 2. Digits (with transitions and bounce)
   drawPongDigits();

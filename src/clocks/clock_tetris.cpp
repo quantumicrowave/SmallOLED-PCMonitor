@@ -26,8 +26,11 @@
 #include "room_reading.h"
 
 // ========== Layout / tuning ==========
-#define TET_TIME_Y_LOW 28            // date on top: digits sit low, room below
-#define TET_TIME_Y_CENTER 22         // date bottom/off: digits vertically centred
+// Digits alone are centred vertically, and with a date as one block with it. The
+// game needs them where they are, its well starts right below.
+#define TET_TIME_Y_LOW 32            // date on top
+#define TET_TIME_Y_HIGH 12           // date at the bottom
+#define TET_TIME_Y_CENTER 22
 #define TET_PITCH 3                  // cell pitch (block + 1px gap)
 #define TET_GRID_W 5
 #define TET_GRID_H 7
@@ -36,8 +39,8 @@
 #define TET_START_FALL 26            // how far above a slab starts its drop
 #define TET_MAX_FRAG 36
 #define TET_MAX_DOTS (TET_GRID_W * TET_GRID_H)
-#define TET_DATE_Y_TOP 4
-#define TET_DATE_Y_BOTTOM 56
+#define TET_DATE_Y_TOP 10
+#define TET_DATE_Y_BOTTOM 46
 #define TET_SLIP_PCT 8               // Smooth Play: % of drops allowed to leave a
                                      // hole (a "human slip") instead of avoiding it
 
@@ -171,11 +174,12 @@ static void drawTetrisRow(const struct tm &timeinfo) {
     drawRow(date, y);
 }
 
-// Digits make room for a row at the top, except above the game, which needs them centred
-static bool tet_row_top = false;
+static bool tet_row_top = false;     // the row is there and moves the digits
+static bool tet_row_bottom = false;
 
 static int tetTimeY() {
   if (tet_row_top) return TET_TIME_Y_LOW;
+  if (tet_row_bottom) return TET_TIME_Y_HIGH;
   return TET_TIME_Y_CENTER;
 }
 
@@ -700,7 +704,9 @@ void displayClockWithTetris() {
     return;
   }
 
-  tet_row_top = tetRowShown() && !settings.tetrisIdleTumble && settings.tetrisDatePosition == 0;
+  bool row = tetRowShown() && !settings.tetrisIdleTumble;
+  tet_row_top = row && settings.tetrisDatePosition == 0;
+  tet_row_bottom = row && settings.tetrisDatePosition == 1;
   updateTetrisAnimation(&timeinfo);
 
   if (!time_overridden) syncDisplayedTime(&timeinfo);

@@ -102,7 +102,7 @@ static void drawMarioRow(const char* date) {
   // Until the digit gets there it is still the old text
   bool reading = marioRowReading;
   if (marioRowKnocked && millis() - marioRowSince < MARIO_ROW_KNOCK_MS) reading = !reading;
-  drawRow(marioRowOn && reading ? room.line : date, 4 - hop);
+  drawRow(marioRowOn && reading ? room.line : date, MARIO_ROW_Y - hop);
 }
 
 // ========== Draw Time With Bounce Effect ==========
@@ -149,7 +149,7 @@ void displayClockWithMario() {
   formatDate(dateStr, sizeof(dateStr), timeinfo);
 
   drawMarioRow(dateStr);
-  drawMeridiemIndicator(110, 4, displayed_is_pm);
+  drawMeridiemIndicator(110, MARIO_ROW_Y, displayed_is_pm);
 
   updateDigitBounce();
   drawTimeWithBounce();

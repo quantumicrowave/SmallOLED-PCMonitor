@@ -28,7 +28,8 @@
 #include <math.h>
 
 // ========== Layout / tuning ==========
-#define AST_TIME_Y_TOP 16        // digit top when the date row is shown
+#define AST_TIME_Y_TOP 16        // digit top with the date and a lane of rocks with readings below
+#define AST_TIME_Y_ROW 27        // digit top with the date alone, centred together
 #define AST_TIME_Y_CENTER 21     // digit top when centred (date off)
 #define AST_TRIGGER_SECOND 56
 #define AST_DIGIT_W 16           // size-3 digit box width
@@ -117,10 +118,14 @@ static bool ast_triggered = false;
 static unsigned long last_ast_update = 0;
 static bool ast_init_done = false;
 
+static bool ast_signs_shown = false;      // the rocks with the room readings
+
 // ========== Geometry helpers ==========
 static int astTimeY() {
-  return settings.asteroidsShowDate ? AST_TIME_Y_TOP : AST_TIME_Y_CENTER;
+  if (!settings.asteroidsShowDate) return AST_TIME_Y_CENTER;
+  return ast_signs_shown ? AST_TIME_Y_TOP : AST_TIME_Y_ROW;
 }
+static int astDateY() { return astTimeY() - 12; }
 
 static float astRandf(float lo, float hi) {
   return lo + (hi - lo) * (random(0, 1001) / 1000.0f);
@@ -358,9 +363,11 @@ static void astAvoidPlates(float dt) {
     ast_ship_vx += (ast_ship_x < centerX ? -25.0f : 25.0f) * dt;
   }
   if (settings.asteroidsShowDate) {
-    // Date plate sits top-centre; push the ship down and out of it
-    if (ast_ship_y < 16.0f && ast_ship_x > 28.0f && ast_ship_x < 100.0f) {
-      ast_ship_vy += 90.0f * dt;
+    // Date plate sits above the digits; push the ship out of it, down at the
+    // top edge and otherwise up
+    float top = astDateY() - 6.0f;
+    if (ast_ship_y > top && ast_ship_y <= bandTop && ast_ship_x > 28.0f && ast_ship_x < 100.0f) {
+      ast_ship_vy += (top < 0 ? 90.0f : -90.0f) * dt;
     }
   }
 }
@@ -636,7 +643,6 @@ struct AstSign {
 };
 static AstSign ast_signs[2] = {{40, 0}, {0, 0}};
 static unsigned long ast_signs_drawn = 0;
-static bool ast_signs_shown = false;
 
 static void drawAstSign(AstSign &s, const char *text, int y, int shape) {
   // Radius of each corner in percent, two different rocks
@@ -772,13 +778,12 @@ void displayClockWithAsteroids() {
     formatDate(dateStr, sizeof(dateStr), timeinfo);
     int dateX = (SCREEN_WIDTH - 60) / 2;
     if (!settings.asteroidsTransparent) {
-      display.fillRect(dateX - 1, 3, 62, 9, DISPLAY_BLACK);
+      display.fillRect(dateX - 1, astDateY() - 1, 62, 9, DISPLAY_BLACK);
     }
-    display.setCursor(dateX, 4);
+    display.setCursor(dateX, astDateY());
     display.print(dateStr);
   }
-  // Out of the way of the rock above the time
-  drawMeridiemIndicator(110, ast_signs_shown ? gy : 4, displayed_is_pm);
+  drawMeridiemIndicator(110, gy, displayed_is_pm);
 
   if (!wifiConnected) drawNoWiFiIcon(0, 0);
 }
