@@ -412,7 +412,7 @@ void updateReading(uint32_t now) {
   int w = -3;
   for (const char* c = s; *c; c++) w += readingAdvance(*c);
   strcpy(reading, s);
-  readingX = (SCREEN_WIDTH - w) / 2;
+  readingX = (digitX[0] + digitX[3] + 13 - w) / 2;  // under the middle of the digits
   readingW = w;
   readingSince = now;
   if (!moves) return;

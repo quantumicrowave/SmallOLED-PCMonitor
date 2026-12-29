@@ -380,12 +380,15 @@ void displayLargeClock() {
   bool reading = roomReading(2, room);
   drawRow(dateStr, reading ? 56 : 54);
   if (reading) {
+    // Centred as one line. The gap gives way when both are at their widest.
     int w = (int)strlen(room.tempText) * 12, h = (int)strlen(room.humText) * 12;
+    int gap = w && h ? min(16, SCREEN_WIDTH + 2 - w - h) : 0;
+    int x = (SCREEN_WIDTH + 2 - w - h - gap) / 2;
     display.setTextSize(2);
     display.setTextWrap(false);
-    display.setCursor(h ? 3 : (SCREEN_WIDTH - w) / 2, 37);
+    display.setCursor(x, 37);
     display.print(room.tempText);
-    display.setCursor(w ? SCREEN_WIDTH - h : (SCREEN_WIDTH - h) / 2, 37);
+    display.setCursor(x + w + gap, 37);
     display.print(room.humText);
     display.setTextWrap(true);
   }

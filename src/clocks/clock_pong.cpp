@@ -441,21 +441,20 @@ static void drawPongRow(const char* date) {
     drawRow(date, 4);
     return;
   }
-  // Both as wide as a date, so that they change in place
-  char reading[ROW_CHARS + 1];
-  int len = strlen(room.line);
-  memset(reading, ' ', ROW_CHARS);
-  memcpy(reading + (ROW_CHARS - len) / 2, room.line, len);
-  const char* now = pongRowReading ? reading : date;
-  const char* before = pongRowReading ? date : reading;
+  // Behind the wave the new text, ahead of it the old one, each in its own place
   long since = millis() - pongRowSince;
-  int x0 = (SCREEN_WIDTH - ROW_CHARS * 6) / 2;
   display.setTextSize(1);
-  for (int i = 0; i < ROW_CHARS; i++) {
-    long t = since - abs(pongRowHitX - (x0 + i * 6 + 2)) * PONG_ROW_WAVE_MS;
-    int hop = t >= 0 && t < PONG_ROW_HOP_MS ? (int)lroundf(3 * sinf(t * PI / PONG_ROW_HOP_MS)) : 0;
-    display.setCursor(x0 + i * 6, 4 - hop);
-    display.print(t >= 0 ? now[i] : before[i]);
+  for (int k = 0; k < 2; k++) {
+    bool isNew = k == 0;
+    const char* s = isNew == pongRowReading ? room.line : date;
+    int n = strlen(s), x0 = (SCREEN_WIDTH - n * 6) / 2;
+    for (int i = 0; i < n; i++) {
+      long t = since - abs(pongRowHitX - (x0 + i * 6 + 2)) * PONG_ROW_WAVE_MS;
+      if ((t >= 0) != isNew) continue;
+      int hop = t >= 0 && t < PONG_ROW_HOP_MS ? (int)lroundf(3 * sinf(t * PI / PONG_ROW_HOP_MS)) : 0;
+      display.setCursor(x0 + i * 6, 4 - hop);
+      display.print(s[i]);
+    }
   }
 }
 

@@ -2148,7 +2148,7 @@ static void dbDrawScouter() {
   int edge = left ? l - 7 : r + 7;
   // The pointer runs between the two; beside a number it would look like a minus
   if (k >= 1 || ((int)(db_scouter_t * 12) & 1) == 0) {
-    int len = 4 + DB_SCOUTER_W;
+    int len = 5 + DB_SCOUTER_W;
     display.drawFastHLine(left ? l - 1 - len : r + 2, 48, len, DISPLAY_WHITE);
   }
   display.setTextSize(1);

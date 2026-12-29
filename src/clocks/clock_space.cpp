@@ -340,8 +340,8 @@ static void punchShield(int x, int y, int w, int h) {
   shield_holes[slot] = {(int8_t)x, (int8_t)y, (int8_t)w, (int8_t)h, millis() + SHIELD_HEAL_MS};
 }
 
-static void drawShield(int cx, const char* s) {
-  int w = (int)strlen(s) * 6 + 5, x = cx - w / 2;
+static void drawShield(int cx, const char* s, int chars) {
+  int w = chars * 6 + 5, x = cx - w / 2;
   display.fillRect(x, SHIELD_Y, w, SHIELD_H, DISPLAY_WHITE);
   for (int i = 0; i < 2; i++) {
     display.drawFastHLine(x, SHIELD_Y + i, 2 - i, DISPLAY_BLACK);
@@ -349,7 +349,7 @@ static void drawShield(int cx, const char* s) {
   }
   display.setTextSize(1);
   display.setTextColor(DISPLAY_BLACK);
-  display.setCursor(x + 3, SHIELD_Y + 2);
+  display.setCursor(cx - ((int)strlen(s) * 6 - 1) / 2, SHIELD_Y + 2);
   display.print(s);
   display.setTextColor(DISPLAY_WHITE);
 }
@@ -367,10 +367,12 @@ static void drawShields() {
       punchShield((int)f.x, (int)f.y, 2, 2);
   }
   if (room.tempText[0] && room.humText[0]) {
-    drawShield(35, room.tempText);
-    drawShield(93, room.humText);
+    // One under the hours and one under the minutes, equally wide
+    int chars = max(strlen(room.tempText), strlen(room.humText));
+    drawShield((DIGIT_X[0] + DIGIT_X[1] + 14) / 2, room.tempText, chars);
+    drawShield((DIGIT_X[3] + DIGIT_X[4] + 14) / 2, room.humText, chars);
   } else {
-    drawShield(SCREEN_CENTER_X, room.line);
+    drawShield(SCREEN_CENTER_X, room.line, strlen(room.line));
   }
   for (const ShieldHole& s : shield_holes)
     if ((long)(s.until - millis()) > 0) display.fillRect(s.x, s.y, s.w, s.h, DISPLAY_BLACK);

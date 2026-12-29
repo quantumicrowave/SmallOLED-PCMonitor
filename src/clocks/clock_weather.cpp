@@ -295,7 +295,7 @@ static void drawTemperature(int x, int y, float tempC, bool narrow) {
 // ---------- Room readings ----------
 
 // A house at the right edge: outside is on the left, inside in here
-#define WHOUSE_X 91
+#define WHOUSE_X 89
 #define WHOUSE_W 35
 #define WHOUSE_Y 19
 static void drawHouse(const RoomReading& room) {
@@ -656,7 +656,7 @@ void displayClockWithWeather() {
   RoomReading room;
   bool house = roomReading(WEATHER_STYLE_ID, room);
   drawWeatherIcon(house ? 1 : WICON_X, WICON_Y, weatherIconFromCode(wx.weatherCode), scene);
-  drawTemperature(house ? 36 : 52, WICON_Y + 3, wx.tempC, house);
+  drawTemperature(house ? 35 : 52, WICON_Y + 3, wx.tempC, house);
   if (house) drawHouse(room);
 
   // --- Details row: high/low + humidity alternating with sun times ---
