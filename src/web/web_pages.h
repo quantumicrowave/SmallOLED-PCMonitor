@@ -124,6 +124,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                   <option value="8" %SEL_CLOCKSTYLE_8%>Tetris</option>
                   <option value="10" %SEL_CLOCKSTYLE_10%>Asteroids</option>
                   <option value="11" %SEL_CLOCKSTYLE_11%>Dino Runner</option>
+                  <option value="30" %SEL_CLOCKSTYLE_30%>Room</option>
                   <option value="14" %SEL_CLOCKSTYLE_14%>Weather</option>
                   <option value="16" %SEL_CLOCKSTYLE_16%>TRON</option>
                   <option value="18" %SEL_CLOCKSTYLE_18%>Game of Life</option>
@@ -135,9 +136,20 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
 
             <div class="subcard" id="cycleSettings" style="display:none">
               <h3>Clock rotation</h3>
-              <p class="field-hint">Enable clocks, move them into order, and set seconds per clock (5-3600).</p>
+              <p class="field-hint">Enable clocks, move them into order, and set seconds per clock (5-3600). <strong>Readings</strong> adds the room temperature and humidity to a clock.</p>
               <input type="hidden" id="cycleConfig" name="cycleConfig" value="%V_CYCLECONFIG%">
               <div id="cycleRows"></div>
+            </div>
+
+            <!-- Standard, Large, Room -->
+            <div class="subcard" id="standardSettings" style="display:none">
+              %READINGS_1%
+            </div>
+            <div class="subcard" id="largeSettings" style="display:none">
+              %READINGS_2%
+            </div>
+            <div class="subcard" id="roomSettings" style="display:none">
+              <p class="field-hint" style="margin:0">Temperature and humidity of the room, with the time and date above them. The sensors are set on the Home Assistant page.</p>
             </div>
 
             <!-- Mario -->
@@ -203,6 +215,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                   </div>
                 </div>
               </div>
+              %READINGS_0%
             </div>
 
             <!-- Space Invaders / Ship (styles 3 + 4) -->
@@ -251,6 +264,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                   <p class="field-hint">Fragment gravity - how fast debris falls. Default 0.5.</p>
                 </div>
               </div>
+              %READINGS_3%
             </div>
 
             <!-- Arkanoid (style 5) -->
@@ -294,6 +308,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-box" aria-hidden="true"></span>
                 <span class="check-text"><strong>Horizontal digit bounce</strong><span class="ct-hint">Digits bounce sideways when hit from the side. Default on.</span></span>
               </label>
+              %READINGS_5%
             </div>
 
             <!-- Pac-Man (style 6) -->
@@ -342,6 +357,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-box" aria-hidden="true"></span>
                 <span class="check-text"><strong>Digit bounce</strong><span class="ct-hint">New digits bounce into place after being eaten. Default on.</span></span>
               </label>
+              %READINGS_6%
             </div>
 
             <!-- Snake (style 7) -->
@@ -374,6 +390,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-box" aria-hidden="true"></span>
                 <span class="check-text"><strong>Show date</strong><span class="ct-hint">Off gives the snake the whole screen and centres the clock. Default off.</span></span>
               </label>
+              %READINGS_7%
             </div>
 
             <!-- Tetris (style 8) -->
@@ -455,6 +472,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-box" aria-hidden="true"></span>
                 <span class="check-text"><strong>Show date</strong><span class="ct-hint">Uncheck for a cleaner screen. Default on.</span></span>
               </label>
+              %READINGS_8%
             </div>
 
             <!-- Asteroids (style 10) -->
@@ -495,6 +513,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-box" aria-hidden="true"></span>
                 <span class="check-text"><strong>Transparent digits</strong><span class="ct-hint">Rocks and ship fly through the digits instead of dodging solid time plates. Default on.</span></span>
               </label>
+              %READINGS_10%
             </div>
 
             <!-- TRON (style 16) -->
@@ -519,6 +538,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-box" aria-hidden="true"></span>
                 <span class="check-text"><strong>Arena border</strong><span class="ct-hint">Rectangle around the edge of the screen. Off frees the outermost pixel row, which suits panels with a bezel already framing them. Default on.</span></span>
               </label>
+              %READINGS_16%
             </div>
 
             <!-- Dino Runner (style 11) -->
@@ -554,6 +574,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-box" aria-hidden="true"></span>
                 <span class="check-text"><strong>Show date</strong><span class="ct-hint">Off centres the clock above the runner. Default off.</span></span>
               </label>
+              %READINGS_11%
             </div>
 
             <!-- Weather (style 14) -->
@@ -594,6 +615,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-text"><strong>Fahrenheit</strong><span class="ct-hint">Also shows wind in mph. Default off (Celsius, km/h).</span></span>
               </label>
               <p class="field-hint">Weather data by <a href="https://open-meteo.com/" target="_blank" rel="noopener">Open-Meteo</a>, refreshed every 10 minutes while this clock is on screen or in the rotation. Needs internet access.</p>
+              %READINGS_14%
             </div>
 
             <!-- Dragon Ball (style 19) -->
@@ -603,6 +625,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <span class="check-box" aria-hidden="true"></span>
                 <span class="check-text"><strong>Idle tricks</strong><span class="ct-hint">Kata, sparring with his afterimage, ki blasts, the Flying Nimbus, afterimage blinks and power-ups between minutes. Off: he only walks, and runs to the digit instead of blinking. Default on.</span></span>
               </label>
+              %READINGS_19%
             </div>
 
             <!-- Game of Life (style 18) -->
@@ -654,6 +677,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 </div>
                 <p class="field-hint">Top or bottom leaves one large open area for the colony. Default Centre.</p>
               </div>
+              %READINGS_18%
             </div>
           </div>
 
@@ -825,7 +849,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                   <input type="text" name="haHumEntity" id="haHumEntity" maxlength="79" placeholder="sensor.living_room_humidity" autocapitalize="off" spellcheck="false" value="%V_HAHUM%">
                 </div>
             </div>
-            <p class="field-hint">Leave one empty to show only the other. Celsius or Fahrenheit follows Home Assistant.</p>
+            <p class="field-hint">Leave one empty to show only the other. Celsius or Fahrenheit follows Home Assistant. They are on the <strong>Room</strong> clock, and on every other clock with <strong>Room temperature and humidity</strong> switched on (Clock page).</p>
           </div>
 
           <div class="card">
@@ -857,28 +881,12 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
 
           <div class="card">
             <h2 class="card-title">Screens and button</h2>
-            <div class="grid-2" style="margin-bottom:18px">
-              <div class="field" style="margin-bottom:0">
-                <label class="field-label" for="idleScreen">When nothing prints or plays, show</label>
-                <div class="select-wrap">
-                  <select name="idleScreen" id="idleScreen">
-                    <option value="0" %SEL_IDLESCREEN_0%>The clock</option>
-                    <option value="1" %SEL_IDLESCREEN_1%>The room readings</option>
-                    <option value="2" %SEL_IDLESCREEN_2%>Both in turn</option>
-                  </select>
-                </div>
-              </div>
-              <div class="field" id="idleSecondsField" style="margin-bottom:0">
-                <label class="field-label" for="idleSeconds">Change every (seconds)</label>
-                <input type="number" name="idleSeconds" id="idleSeconds" min="5" max="3600" step="1" value="%V_IDLESECONDS%">
-              </div>
-            </div>
-            <div class="grid-2" style="margin-top:18px">
+            <div class="grid-2">
               <div class="field" style="margin-bottom:0">
                 <label class="field-label" for="buttonStyles">A press moves through</label>
                 <div class="select-wrap">
                   <select name="buttonStyles" id="buttonStyles">
-                    <option value="0" %SEL_BUTTONSTYLES_0%>Screens: clock, room, printer, player</option>
+                    <option value="0" %SEL_BUTTONSTYLES_0%>Screens: clock, printer, player</option>
                     <option value="1" %SEL_BUTTONSTYLES_1%>Clock styles</option>
                   </select>
                 </div>
@@ -1146,8 +1154,8 @@ var lifeSmall = $('#lifeSmallClock');
 if (lifeSmall) { var fl = function () { toggle($('#lifePosFields'), lifeSmall.checked); }; lifeSmall.addEventListener('change', fl); fl(); }
 var marioEnc = $('#marioIdleEncounters');
 if (marioEnc) { var fe = function () { toggle($('#marioEncFields'), marioEnc.checked); }; marioEnc.addEventListener('change', fe); fe(); }
-var STYLE_PANELS = { '0':'marioSettings','3':'spaceSettings','4':'spaceSettings','5':'pongSettings','6':'pacmanSettings','7':'snakeSettings','8':'tetrisSettings','9':'cycleSettings','10':'asteroidsSettings','11':'dinoSettings','14':'weatherSettings','16':'tronSettings','18':'lifeSettings','19':'dragonSettings' };
-var ALL_PANELS = ['marioSettings','spaceSettings','pongSettings','pacmanSettings','snakeSettings','tetrisSettings','asteroidsSettings','dinoSettings','weatherSettings','tronSettings','lifeSettings','dragonSettings','cycleSettings'];
+var STYLE_PANELS = { '0':'marioSettings','1':'standardSettings','2':'largeSettings','30':'roomSettings','3':'spaceSettings','4':'spaceSettings','5':'pongSettings','6':'pacmanSettings','7':'snakeSettings','8':'tetrisSettings','9':'cycleSettings','10':'asteroidsSettings','11':'dinoSettings','14':'weatherSettings','16':'tronSettings','18':'lifeSettings','19':'dragonSettings' };
+var ALL_PANELS = ['standardSettings','largeSettings','roomSettings','marioSettings','spaceSettings','pongSettings','pacmanSettings','snakeSettings','tetrisSettings','asteroidsSettings','dinoSettings','weatherSettings','tronSettings','lifeSettings','dragonSettings','cycleSettings'];
 var clockStyle = $('#clockStyle');
 function syncClockPanels() {
 ALL_PANELS.forEach(function (id) { var el = document.getElementById(id); if (el) el.style.display = 'none'; });
@@ -1156,7 +1164,7 @@ if (show) { var e = document.getElementById(show); if (e) e.style.display = ''; 
 }
 if (clockStyle) { clockStyle.addEventListener('change', syncClockPanels); syncClockPanels(); }
 var cycleInput = $('#cycleConfig'), cycleRows = $('#cycleRows');
-var cycleNames = {0:'Mario',1:'Standard',2:'Large',3:'Space Invaders',5:'Arkanoid',6:'Pac-Man',7:'Snake',8:'Tetris',10:'Asteroids',11:'Dino Runner',14:'Weather',16:'TRON',18:'Game of Life',19:'Dragon Ball'};
+var cycleNames = {0:'Mario',1:'Standard',2:'Large',3:'Space Invaders',5:'Arkanoid',6:'Pac-Man',7:'Snake',8:'Tetris',10:'Asteroids',11:'Dino Runner',14:'Weather',16:'TRON',18:'Game of Life',19:'Dragon Ball',30:'Room'};
 if (cycleInput && cycleRows) {
 var cycleItems = cycleInput.value.split(',').map(function (v) { var p = v.split(':'); return { id: Number(p[0]), seconds: Number(p[1]), enabled: Number(p[1]) > 0 }; });
 Object.keys(cycleNames).forEach(function (k) { var id = Number(k); if (!cycleItems.some(function (v) { return v.id === id; })) cycleItems.push({ id: id, seconds: 300, enabled: false }); });
@@ -1171,14 +1179,16 @@ var label = document.createElement('span'); label.textContent = cycleNames[v.id]
 var duration = document.createElement('input'); duration.type = 'number'; duration.min = 5; duration.max = 3600; duration.value = v.seconds || 300; duration.style.width = '88px'; duration.setAttribute('aria-label', cycleNames[v.id] + ' seconds');
 duration.onchange = function () { v.seconds = Math.max(5, Math.min(3600, Number(duration.value) || 300)); duration.value = v.seconds; saveCycle(); }; row.appendChild(duration);
 var unit = document.createElement('span'); unit.textContent = 'seconds'; row.appendChild(unit);
+var src = $('#readings' + v.id);
+var lab = document.createElement('label'); lab.style.cssText = 'display:flex;align-items:center;gap:6px;min-width:92px'; row.appendChild(lab);
+if (src) { var rc = document.createElement('input'); rc.type = 'checkbox'; rc.checked = src.checked; rc.onchange = function () { src.checked = rc.checked; markDirty(); }; lab.appendChild(rc); lab.appendChild(document.createTextNode('Readings')); }
 [-1, 1].forEach(function (d) { var b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = d < 0 ? 'Up' : 'Down'; b.disabled = i + d < 0 || i + d >= cycleItems.length; b.onclick = function () { var other = cycleItems[i + d]; cycleItems[i + d] = v; cycleItems[i] = other; saveCycle(); drawCycle(); }; row.appendChild(b); });
 cycleRows.appendChild(row);
 });
 }
 drawCycle();
+if (clockStyle) clockStyle.addEventListener('change', drawCycle);
 }
-var idleSel = $('#idleScreen');
-if (idleSel) { var fi = function () { toggle($('#idleSecondsField'), idleSel.value === '2'); }; idleSel.addEventListener('change', fi); fi(); }
 $('#haNextBtn').addEventListener('click', function () { fetch('/api/screen/next').then(refreshHa).catch(function () {}); });
 var HA_TEXT = { not_configured: 'not set up', waiting: 'waiting', ok: 'connected', no_connection: 'no connection', bad_token: 'token rejected', unknown_entity: 'entity not found', bad_reply: 'bad reply' };
 function refreshHa() {

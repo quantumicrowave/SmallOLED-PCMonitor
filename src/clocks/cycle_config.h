@@ -1,16 +1,17 @@
 #pragma once
 
 #include <stdint.h>
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 
 // Every renderer the rotation can show, in the order it used before the
 // rotation became configurable. Style 4 is an alias of 3 and 9 is the rotation
 // itself, so neither appears here.
-static const uint8_t CYCLE_STYLES[] = {1, 0, 3, 2, 5, 6, 7, 8, 10, 11, 16, 18, 19, 14};
+static const uint8_t CYCLE_STYLES[] = {1, 0, 3, 2, 5, 6, 7, 8, 10, 11, 16, 18, 19, 14, 30};
 static const unsigned CYCLE_COUNT = sizeof(CYCLE_STYLES);
 static const char CYCLE_DEFAULT[] =
-    "1:300,0:300,3:300,2:300,5:300,6:300,7:300,8:300,10:300,11:300,16:300,18:300,19:300,14:300";
+    "1:300,0:300,3:300,2:300,5:300,6:300,7:300,8:300,10:300,11:300,16:300,18:300,19:300,14:300,30:300";
 
 // A config written by a firmware that shipped fewer styles is still accepted:
 // its entries keep their order and durations and the styles added since are
@@ -57,17 +58,14 @@ inline bool parseCycleConfig(const char* p, CycleEntry* entries) {
   return hasFallback;
 }
 
-// Versions 2.0.0 to 2.1.1 listed the Home Assistant screens (30 to 32) here
-// too. Removes them in place; true when the room screen was part of the rotation.
-inline bool dropHomeScreens(char* config) {
-  bool room = false;
+// Versions 2.0.0 to 2.1.1 listed the printer and player screens (31, 32) here
+// too. Removes them in place.
+inline void dropHomeScreens(char* config) {
   char* out = config;
   for (const char* p = config; *p;) {
     size_t len = strcspn(p, ",");
-    bool home = len > 3 && p[0] == '3' && p[1] >= '0' && p[1] <= '2' && p[2] == ':';
-    if (home) {
-      if (p[1] == '0' && atoi(p + 3) > 0) room = true;
-    } else {
+    bool home = len > 3 && p[0] == '3' && (p[1] == '1' || p[1] == '2') && p[2] == ':';
+    if (!home) {
       if (out != config) *out++ = ',';
       memmove(out, p, len);
       out += len;
@@ -76,5 +74,11 @@ inline bool dropHomeScreens(char* config) {
     if (*p) p++;
   }
   *out = '\0';
-  return room;
+}
+
+// The reverse of parseCycleConfig(). `out` needs the size of settings.cycleConfig.
+inline void writeCycleConfig(const CycleEntry* entries, char* out, size_t size) {
+  size_t at = 0;
+  for (unsigned i = 0; i < CYCLE_COUNT && at < size; ++i)
+    at += snprintf(out + at, size - at, "%s%u:%u", i ? "," : "", entries[i].style, entries[i].seconds);
 }

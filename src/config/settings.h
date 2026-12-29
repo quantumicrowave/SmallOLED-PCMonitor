@@ -18,9 +18,9 @@ void saveSettings();
 
 // Persist single items without the ~220 ms full rewrite
 void saveClockStyle();
-// Up to 2.1.1 the Home Assistant screens were clock styles. Turns such a choice
-// into the matching idleScreen.
-void setIdleFromLegacy(bool roomInRotation);
+// Up to 2.3.3 the room readings were a screen beside the clock: 1 instead of it,
+// 2 in turn with it. Turns that into the clock style or rotation that does the same.
+void setStyleFromIdleScreen(int idleScreen, int seconds);
 // Up to 2.0.0 dimming and lights-off sleep were two schedules. Folds them into
 // night mode so that the display keeps doing what it did.
 void setNightFromLegacy(bool dimOn, uint8_t dimStart, uint8_t dimEnd, bool sleepOn,

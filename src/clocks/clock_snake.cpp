@@ -23,6 +23,7 @@
 #include "../display/display.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 
 // ========== Layout / tuning ==========
 #define SCELL 4                      // grid cell size in pixels
@@ -94,17 +95,30 @@ static bool snake_triggered = false;
 static unsigned long last_snake_update = 0;
 static bool snake_init_done = false;
 
+// The row at the top holds the date, the room readings, or both in turn: a bite
+// flips it over, and the readings count up from zero like a score.
+#define SNAKE_COUNT_MS 850
+static bool snake_row = false;           // there is one
+static bool snake_row_reading = true;
+static unsigned long snake_row_since = 0;
+
+static void snakeRowBite() {
+  if (millis() - snake_row_since < ROW_SWAP_MS) return;
+  snake_row_since = millis();
+  snake_row_reading = !snake_row_reading || !settings.snakeShowDate;
+}
+
 // ========== Geometry helpers ==========
 static int snakeTimeY() {
   // Date shown: digits sit just under the top date row. Date off: centre them.
-  return settings.snakeShowDate ? SNAKE_TIME_Y_TOP : SNAKE_TIME_Y_CENTER;
+  return snake_row ? SNAKE_TIME_Y_TOP : SNAKE_TIME_Y_CENTER;
 }
 
 static void snakeBounds(int &minx, int &maxx, int &miny, int &maxy) {
   int inset = settings.snakeWallBorder ? 1 : 0;
   minx = inset;
   maxx = SGRID_W - 1 - inset;
-  miny = (settings.snakeShowDate ? 3 : 0) + inset;  // keep clear of a top date
+  miny = (snake_row ? 3 : 0) + inset;  // keep clear of a top date
   maxy = SGRID_H - 1 - inset;
 }
 
@@ -522,12 +536,20 @@ static void updateSnakeAnimation(struct tm *timeinfo) {
     if (snake_target_len < growCap) snake_target_len++;
     else snake_target_len = snake_base_len;
     snakeSpawnFood();
+    snakeRowBite();
   }
 }
 
 // ========== Display ==========
 void displayClockWithSnake() {
-  if (!snake_init_done) resetSnakeAnimation();
+  RoomReading room;
+  bool reading = roomReading(7, room);
+  bool row = reading || settings.snakeShowDate;
+  if (!snake_init_done || row != snake_row) {
+    snake_row = row;  // moves the digits and the edge of the arena
+    if (snake_phase != SNAKE_ROAM) time_overridden = false;
+    resetSnakeAnimation();
+  }
 
   struct tm timeinfo;
   if (!getTimeWithTimeout(&timeinfo)) {
@@ -544,19 +566,21 @@ void displayClockWithSnake() {
 
   int gy = snakeTimeY();
 
-  // Optional date row (top)
-  if (settings.snakeShowDate) {
-    display.setTextSize(1);
+  // Optional row (top)
+  if (reading && (snake_row_reading || !settings.snakeShowDate)) {
+    char line[12];
+    countedLine(room, (millis() - snake_row_since) / (float)SNAKE_COUNT_MS, line);
+    drawRow(line, 4);
+  } else if (snake_row) {
     char dateStr[12];
     formatDate(dateStr, sizeof(dateStr), timeinfo);
-    display.setCursor((SCREEN_WIDTH - 60) / 2, 4);
-    display.print(dateStr);
+    drawRow(dateStr, 4);
   }
   drawMeridiemIndicator(110, 4, displayed_is_pm);
 
   // Optional Nokia arena frame
   if (settings.snakeWallBorder) {
-    int top = settings.snakeShowDate ? 12 : 0;
+    int top = snake_row ? 12 : 0;
     display.drawRect(0, top, SCREEN_WIDTH, SCREEN_HEIGHT - top, DISPLAY_WHITE);
   }
 

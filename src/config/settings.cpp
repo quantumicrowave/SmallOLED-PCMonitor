@@ -34,9 +34,21 @@ void sanitizeBrightnessSettings() {
   settings.dimBrightness = sanitizeBrightnessValue(settings.dimBrightness);
 }
 
-void setIdleFromLegacy(bool roomInRotation) {
-  settings.idleScreen = settings.clockStyle == 30 ? 1 : settings.clockStyle == 9 && roomInRotation ? 2 : 0;
-  if (settings.clockStyle >= 30 && settings.clockStyle <= 32) settings.clockStyle = 0;
+void setStyleFromIdleScreen(int idleScreen, int seconds) {
+  if (settings.clockStyle > 30) settings.clockStyle = 0;  // printer or player, in 2.0.0 to 2.1.1
+  if (idleScreen == 1) settings.clockStyle = 30;
+  if (idleScreen != 2 || settings.clockStyle == 30) return;
+  // The clock and the room in turn
+  seconds = constrain(seconds, 5, 3600);
+  CycleEntry entries[CYCLE_COUNT];
+  bool rotation = settings.clockStyle == 9 && parseCycleConfig(settings.cycleConfig, entries);
+  uint8_t clock = settings.clockStyle == 4 ? 3 : settings.clockStyle;
+  for (unsigned i = 0; i < CYCLE_COUNT; i++) {
+    if (!rotation) entries[i] = {CYCLE_STYLES[i], (uint16_t)(CYCLE_STYLES[i] == clock ? seconds : 0)};
+    if (entries[i].style == 30) entries[i].seconds = seconds;
+  }
+  writeCycleConfig(entries, settings.cycleConfig, sizeof(settings.cycleConfig));
+  settings.clockStyle = 9;
 }
 
 void setNightFromLegacy(bool dimOn, uint8_t dimStart, uint8_t dimEnd, bool sleepOn,
@@ -143,17 +155,18 @@ void loadSettings() {
   CycleEntry checkedCycle[CYCLE_COUNT];
   char stored[sizeof(settings.cycleConfig)] = "";
   if (cycle.length() < sizeof(stored)) strcpy(stored, cycle.c_str());
-  bool roomInRotation = dropHomeScreens(stored);
+  dropHomeScreens(stored);
   if (parseCycleConfig(stored, checkedCycle)) strcpy(settings.cycleConfig, stored);
 
-  settings.idleScreen = preferences.getUChar("idleScreen", 0);
-  settings.idleSeconds = preferences.getUShort("idleSeconds", 30);
-  if (!preferences.isKey("idleScreen")) {
-    setIdleFromLegacy(roomInRotation);
+  if (preferences.isKey("idleScreen") || settings.clockStyle > 30) {
+    setStyleFromIdleScreen(preferences.getUChar("idleScreen", 0), preferences.getUShort("idleSeconds", 30));
     // At once, because a press of the button saves the clock style on its own
     preferences.putInt("clockStyle", settings.clockStyle);
-    preferences.putUChar("idleScreen", settings.idleScreen);
+    preferences.putString("cycleConfig", settings.cycleConfig);
+    preferences.remove("idleScreen");
+    preferences.remove("idleSeconds");
   }
+  settings.readingStyles = preferences.getUInt("readings", 0);
 
   // gmtOffset migration: convert old hours to new minutes format
   int loadedOffset = preferences.getInt("gmtOffset", 60);
@@ -547,8 +560,7 @@ void saveSettings() {
   preferences.putString("haPrinter", settings.ha.printerEntity);
   preferences.putString("haMedia", settings.ha.mediaEntity);
   preferences.putString("haLights", settings.ha.lightEntities);
-  preferences.putUChar("idleScreen", settings.idleScreen);
-  preferences.putUShort("idleSeconds", settings.idleSeconds);
+  preferences.putUInt("readings", settings.readingStyles);
   preferences.putBool("printerAuto", settings.printerAuto);
   preferences.putBool("mediaAuto", settings.mediaAuto);
   preferences.putBool("buttonStyles", settings.buttonStyles);

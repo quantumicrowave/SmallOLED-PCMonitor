@@ -6,6 +6,7 @@
 
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 #include "../display/display.h"
 
 static void advanceDisplayTimeState(int& hour, int& minute, bool& isPM) {
@@ -252,6 +253,30 @@ void calculateTargetDigits(int current_hour, int current_min, bool current_is_pm
   }
 }
 
+// Thermometer and temperature, droplet and humidity
+static void drawRoomLine(const RoomReading& room, int y) {
+  static const uint8_t THERMOMETER[] = {0x70, 0x50, 0x50, 0x70, 0xF8, 0xF8, 0x70};
+  static const uint8_t DROPLET[] = {0x20, 0x20, 0x70, 0x70, 0xF8, 0xE8, 0x70};
+  const int icon = 9, gap = 18;
+  char temp[8] = "";
+  if (room.tempText[0]) snprintf(temp, sizeof(temp), "%s%c", room.tempText, room.unit);
+  int tw = temp[0] ? icon + (int)strlen(temp) * 6 : 0;
+  int hw = room.humText[0] ? icon + (int)strlen(room.humText) * 6 : 0;
+  int x = (SCREEN_WIDTH - tw - hw - (tw && hw ? gap : 0)) / 2;
+  display.setTextSize(1);
+  if (tw) {
+    display.drawBitmap(x, y, THERMOMETER, 5, 7, DISPLAY_WHITE);
+    display.setCursor(x + icon, y);
+    display.print(temp);
+    x += tw + gap;
+  }
+  if (hw) {
+    display.drawBitmap(x, y, DROPLET, 5, 7, DISPLAY_WHITE);
+    display.setCursor(x + icon, y);
+    display.print(room.humText);
+  }
+}
+
 // ========== Standard Clock Display ==========
 void displayStandardClock() {
   struct tm timeinfo;
@@ -289,23 +314,22 @@ void displayStandardClock() {
   // AM/PM indicator for 12-hour format
   drawMeridiemIndicator(110, 8, isPM);
 
-  // Date display
-  display.setTextSize(1);
+  // Date and day of week. With the room readings on, the day moves up to the
+  // date and leaves its line to them.
   char dateStr[12];
-
   formatDate(dateStr, sizeof(dateStr), timeinfo);
-
-  int date_x = (SCREEN_WIDTH - 60) / 2;
-  display.setCursor(date_x, 38);
-  display.print(dateStr);
-
-  // Day of week
   const char* days[] = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
   const char* dayName = days[timeinfo.tm_wday];
-  int day_width = strlen(dayName) * 6;
-  int day_x = (SCREEN_WIDTH - day_width) / 2;
-  display.setCursor(day_x, 52);
-  display.print(dayName);
+  RoomReading room;
+  if (roomReading(1, room)) {
+    char line[24];
+    snprintf(line, sizeof(line), "%.3s %s", dayName, dateStr);
+    drawRow(line, 38);
+    drawRoomLine(room, 52);
+  } else {
+    drawRow(dateStr, 38);
+    drawRow(dayName, 52);
+  }
 
   // Draw no-WiFi icon if disconnected
   if (!wifiConnected) {
@@ -349,15 +373,22 @@ void displayLargeClock() {
   // so it does not collide with the oversized minute digits.
   drawMeridiemIndicator(110, 54, isPM);
 
-  // Date at bottom
-  display.setTextSize(1);
+  // Date at bottom, below the room readings if those are on
   char dateStr[12];
-
   formatDate(dateStr, sizeof(dateStr), timeinfo);
-
-  int date_x = (SCREEN_WIDTH - 60) / 2;
-  display.setCursor(date_x, 54);
-  display.print(dateStr);
+  RoomReading room;
+  bool reading = roomReading(2, room);
+  drawRow(dateStr, reading ? 56 : 54);
+  if (reading) {
+    int w = (int)strlen(room.tempText) * 12, h = (int)strlen(room.humText) * 12;
+    display.setTextSize(2);
+    display.setTextWrap(false);
+    display.setCursor(h ? 3 : (SCREEN_WIDTH - w) / 2, 37);
+    display.print(room.tempText);
+    display.setCursor(w ? SCREEN_WIDTH - h : (SCREEN_WIDTH - h) / 2, 37);
+    display.print(room.humText);
+    display.setTextWrap(true);
+  }
 
   // Draw no-WiFi icon if disconnected
   if (!wifiConnected) {

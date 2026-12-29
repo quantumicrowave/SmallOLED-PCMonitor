@@ -23,6 +23,7 @@
 #include "../display/display.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 
 // ========== Layout / tuning ==========
 #define TET_TIME_Y_LOW 28            // date on top: digits sit low, room below
@@ -149,8 +150,32 @@ static bool tetDateShown() {
   return settings.tetrisShowDate && !settings.tetrisIdleTumble;
 }
 
+// The room readings have a row of their own above the game, where there is
+// nothing but falling pieces. The date joins them there.
+#define TET_ROW_Y_GAME 6
+static bool tet_reading = false;
+static RowChange tet_row;
+
+static bool tetRowShown() { return tetDateShown() || tet_reading; }
+
+static void drawTetrisRow(const struct tm &timeinfo) {
+  RoomReading room;
+  tet_reading = roomReading(8, room);
+  if (!tetRowShown()) return;
+  int y = settings.tetrisIdleTumble ? TET_ROW_Y_GAME : tetDateY();
+  char date[12];
+  formatDate(date, sizeof(date), timeinfo);
+  if (tet_reading)
+    drawRowFalling(tet_row, settings.tetrisShowDate && !readingsTurn(timeinfo) ? date : room.line, y);
+  else
+    drawRow(date, y);
+}
+
+// Digits make room for a row at the top, except above the game, which needs them centred
+static bool tet_row_top = false;
+
 static int tetTimeY() {
-  if (tetDateShown() && settings.tetrisDatePosition == 0) return TET_TIME_Y_LOW;
+  if (tet_row_top) return TET_TIME_Y_LOW;
   return TET_TIME_Y_CENTER;
 }
 
@@ -449,7 +474,7 @@ static void tetStartDigitAnim(int seqPos) {
     // from the bottom (lower rows are released first).
     dot_n = 0;
     dot_frame = 0;
-    int startY = (tetDateShown() && settings.tetrisDatePosition == 0)
+    int startY = tet_row_top
                      ? (TET_DATE_Y_TOP + 10) // just below a top date row
                      : 0;                     // top of screen otherwise
     // Collect the lit pixels, bottom row first, left to right.
@@ -675,19 +700,14 @@ void displayClockWithTetris() {
     return;
   }
 
+  tet_row_top = tetRowShown() && !settings.tetrisIdleTumble && settings.tetrisDatePosition == 0;
   updateTetrisAnimation(&timeinfo);
 
   if (!time_overridden) syncDisplayedTime(&timeinfo);
   maintainTimeOverride(&timeinfo, !tetris_transitioning);
 
-  // Date (optional; top or bottom) - hidden while the idle game is on
-  if (tetDateShown()) {
-    display.setTextSize(1);
-    char dateStr[12];
-    formatDate(dateStr, sizeof(dateStr), timeinfo);
-    display.setCursor((SCREEN_WIDTH - 60) / 2, tetDateY());
-    display.print(dateStr);
-  }
+  // Date and room readings (optional; top or bottom)
+  drawTetrisRow(timeinfo);
   drawMeridiemIndicator(110, 4, displayed_is_pm);
 
   // Digits

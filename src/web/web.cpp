@@ -341,12 +341,12 @@ void handleNextScreen() {
              String("{\"success\":true,\"screen\":\"") + activeScreenName() + "\"}");
 }
 
-// GET /api/screen?name=clock|room|printer|media|auto - show one screen for the
+// GET /api/screen?name=clock|printer|media|auto - show one screen for the
 // configured hold time, or return to the automatic choice.
 void handleSetScreen() {
  server.sendHeader("Access-Control-Allow-Origin", "*");
  if (!selectScreen(server.arg("name").c_str())) {
-   server.send(400, "application/json", "{\"error\":\"name must be clock, room, printer, media or auto, and set up\"}");
+   server.send(400, "application/json", "{\"error\":\"name must be clock, printer, media or auto, and set up\"}");
    return;
  }
  server.send(200, "application/json",
@@ -469,6 +469,35 @@ void handleRename() {
 
 // Resolve a single %NAME% placeholder. Returns false for unknown names so the
 // streamer leaves the literal text untouched.
+// The option every clock style has, with what it looks like there
+static String readingsCheckbox(int style) {
+  const char* how = "";
+  switch (style) {
+    case 0: how = "Mario knocks the date over to them and back, about half a minute each."; break;
+    case 1: how = "On the last line; the day moves up beside the date."; break;
+    case 2: how = "In large digits between the time and the date."; break;
+    case 3: how = "On the shields above the ship."; break;
+    case 5: how = "The ball flips the date over to them and back."; break;
+    case 6: how = "In place of the pellets: he eats them and they grow back."; break;
+    case 7: how = "They count up like a score when it eats. With the date on, the two take turns."; break;
+    case 8: how = "Built from dots above the time. With the date on, the two take turns."; break;
+    case 10: how = "On two big rocks."; break;
+    case 11: how = "On the clouds. With the date on, that is on a cloud too."; break;
+    case 14: how = "In a house beside the weather outside, or on the bottom line of the forecast layouts."; break;
+    case 16: how = "Drawn on the arena floor; the time moves up for them."; break;
+    case 18: how = "They dissolve and grow back. With the date on, the two take turns."; break;
+    case 19: how = "Measured by a scouter while Goku is on his own."; break;
+  }
+  String s = R"TP(<label class="check-row standalone" style="margin-top:12px"><input type="checkbox" name="readings)TP";
+  s += String(style) + "\" id=\"readings" + String(style) + "\"";
+  if (settings.readingStyles >> style & 1) s += " checked";
+  s += R"TP(><span class="check-box" aria-hidden="true"></span><span class="check-text"><strong>Room temperature and humidity</strong><span class="ct-hint">)TP";
+  s += how;
+  if (!haRoomConfigured()) s += " Needs the room sensors on the Home Assistant page.";
+  s += " Default off.</span></span></label>";
+  return s;
+}
+
 static bool resolvePlaceholder(const char* n, String& out) {
   // --- Header / identity ---
   if (!strcmp(n, "VER")) { out = String(FIRMWARE_VERSION); return true; }
@@ -671,8 +700,8 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "V_HAPRINTER")) { out = settings.ha.printerEntity; return true; }
   if (!strcmp(n, "V_HAMEDIA")) { out = settings.ha.mediaEntity; return true; }
   if (!strcmp(n, "V_HALIGHTS")) { out = settings.ha.lightEntities; out.replace(",", ", "); return true; }
-  if (!strncmp(n, "SEL_IDLESCREEN_", 15)) { out = settings.idleScreen == atoi(n + 15) ? "selected" : ""; return true; }
-  if (!strcmp(n, "V_IDLESECONDS")) { out = String(settings.idleSeconds); return true; }
+  if (!strcmp(n, "SEL_CLOCKSTYLE_30")) { out = settings.clockStyle == 30 ? "selected" : ""; return true; }
+  if (!strncmp(n, "READINGS_", 9)) { out = readingsCheckbox(atoi(n + 9)); return true; }
   if (!strcmp(n, "CHK_PRINTERAUTO")) { out = settings.printerAuto ? "checked" : ""; return true; }
   if (!strcmp(n, "CHK_MEDIAAUTO")) { out = settings.mediaAuto ? "checked" : ""; return true; }
   if (!strcmp(n, "SEL_BUTTONSTYLES_0")) { out = settings.buttonStyles ? "" : "selected"; return true; }
@@ -1009,6 +1038,9 @@ void handleSave() {
  }
  if (server.hasArg("clockStyle")) {
  settings.clockStyle = server.arg("clockStyle").toInt();
+ settings.readingStyles = 0;  // checkboxes on the same page
+ for (int id = 0; id < 32; id++)
+ if (server.hasArg("readings" + String(id))) settings.readingStyles |= 1UL << id;
  }
 
  // Handle new timezone region selector (value is now an index into timezone database)
@@ -1288,8 +1320,6 @@ void handleSave() {
  }
  if (server.hasArg("haUrl")) {  // the checkboxes below are on the same page
  settings.updateAuto = server.hasArg("updateAuto");
- settings.idleScreen = constrain(server.arg("idleScreen").toInt(), 0L, 2L);
- settings.idleSeconds = constrain(server.arg("idleSeconds").toInt(), 5L, 3600L);
  settings.printerAuto = server.hasArg("printerAuto");
  settings.mediaAuto = server.hasArg("mediaAuto");
  settings.buttonStyles = server.arg("buttonStyles") == "1";
@@ -1520,8 +1550,7 @@ void handleExportConfig() {
  json += "\"haMediaEntity\":\"" + String(settings.ha.mediaEntity) + "\",";
  json += "\"haLightEntities\":\"" + String(settings.ha.lightEntities) + "\",";
  json += "\"updateAuto\":" + String(settings.updateAuto ? "true" : "false") + ",";
- json += "\"idleScreen\":" + String(settings.idleScreen) + ",";
- json += "\"idleSeconds\":" + String(settings.idleSeconds) + ",";
+ json += "\"readingStyles\":" + String(settings.readingStyles) + ",";
  json += "\"printerAuto\":" + String(settings.printerAuto ? "true" : "false") + ",";
  json += "\"mediaAuto\":" + String(settings.mediaAuto ? "true" : "false") + ",";
  json += "\"buttonStyles\":" + String(settings.buttonStyles ? "true" : "false") + ",";
@@ -1637,12 +1666,11 @@ void handleImportConfig() {
  }
 
  // Import clock settings
- bool roomInRotation = false;
  if (!doc["cycleConfig"].isNull()) {
  char cycle[sizeof(settings.cycleConfig)] = "";
  const char* given = doc["cycleConfig"];
  if (given && strlen(given) < sizeof(cycle)) strcpy(cycle, given);
- roomInRotation = dropHomeScreens(cycle);
+ dropHomeScreens(cycle);
  CycleEntry checkedCycle[CYCLE_COUNT];
  if (!parseCycleConfig(cycle, checkedCycle)) {
  server.send(400, "application/json", "{\"success\":false,\"message\":\"Invalid rotation\"}");
@@ -1651,9 +1679,8 @@ void handleImportConfig() {
  strcpy(settings.cycleConfig, cycle);
  }
  if (!doc["clockStyle"].isNull()) settings.clockStyle = doc["clockStyle"];
- if (doc["idleScreen"].is<int>()) settings.idleScreen = constrain((int)doc["idleScreen"], 0, 2);
- else if (!doc["haUrl"].isNull()) setIdleFromLegacy(roomInRotation);  // exported before 2.2.0
- settings.idleSeconds = constrain(doc["idleSeconds"] | (int)settings.idleSeconds, 5, 3600);
+ if (doc["idleScreen"].is<int>()) setStyleFromIdleScreen(doc["idleScreen"], doc["idleSeconds"] | 30);  // before 2.4.0
+ if (doc["readingStyles"].is<uint32_t>()) settings.readingStyles = doc["readingStyles"];
  if (!doc["timezoneString"].isNull()) {
  const char* tz = doc["timezoneString"];
  if (tz && strlen(tz) < 64) {

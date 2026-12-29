@@ -1,5 +1,5 @@
 /*
- * SmallOLED-PCMonitor - Home Assistant room screen (style 30)
+ * SmallOLED-PCMonitor - Room clock (style 30)
  *
  * Time and date in a line at the top, the temperature in large digits below it
  * and the humidity in smaller ones beside it. With only one sensor set up its

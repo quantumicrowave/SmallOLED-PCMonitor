@@ -20,6 +20,7 @@
 #include "../display/display.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 
 // ========== Layout / tuning ==========
 #define DINO_TIME_Y_TOP 16       // digit top when the date row is shown
@@ -89,9 +90,14 @@ static bool dino_triggered = false;
 static unsigned long last_dino_update = 0;
 static bool dino_init_done = false;
 
+// The room readings are written on the clouds. The date is on one too then.
+#define DINO_SIGN_LOOP 176       // pixels until a cloud is back
+static bool dino_signs = false;
+static float dino_sign_shift = 0;
+
 // ========== Helpers ==========
 static int dinoTimeY() {
-  return settings.dinoShowDate ? DINO_TIME_Y_TOP : DINO_TIME_Y_CENTER;
+  return settings.dinoShowDate && !dino_signs ? DINO_TIME_Y_TOP : DINO_TIME_Y_CENTER;
 }
 
 static float dinoRandf(float lo, float hi) {
@@ -281,6 +287,9 @@ static void updateDinoAnimation(struct tm *timeinfo) {
     }
   }
 
+  dino_sign_shift += (scroll * 0.13f) * dt;
+  if (dino_sign_shift >= DINO_SIGN_LOOP) dino_sign_shift -= DINO_SIGN_LOOP;
+
   for (int i = 0; i < DINO_MAX_CLOUDS; i++) {
     dino_clouds[i].x -= (scroll * 0.18f) * dt;  // parallax: clouds far away
     if (dino_clouds[i].x < -16) {
@@ -403,6 +412,39 @@ static void drawCloud(const DinoCloud &c) {
   display.drawFastHLine(x + 4, c.y + 2, 6, DISPLAY_WHITE);
 }
 
+// `at` is where in the loop it belongs
+static void drawSignCloud(const char *s, int at, int y) {
+  int w = (int)strlen(s) * 6 + 10;
+  int x = at - (int)dino_sign_shift;
+  if (x < -w) x += DINO_SIGN_LOOP;
+  if (x >= SCREEN_WIDTH) return;
+  display.fillRoundRect(x, y + 4, w, 10, 4, DISPLAY_WHITE);
+  display.fillCircle(x + w * 3 / 10, y + 5, 5, DISPLAY_WHITE);
+  display.fillCircle(x + w * 6 / 10, y + 5, 6, DISPLAY_WHITE);
+  display.setTextSize(1);
+  display.setTextWrap(false);
+  display.setTextColor(DISPLAY_BLACK);
+  display.setCursor(x + 5, y + 5);
+  display.print(s);
+  display.setTextColor(DISPLAY_WHITE);
+  display.setTextWrap(true);
+}
+
+static void drawSignClouds(const RoomReading &room, const struct tm &t) {
+  char day[6];
+  int m = t.tm_mon + 1, d = t.tm_mday;
+  bool date = settings.dinoShowDate;
+  switch (settings.dateFormat) {
+    case 1:  snprintf(day, sizeof(day), "%02d/%02d", m, d); break;
+    case 2:  snprintf(day, sizeof(day), "%02d-%02d", m, d); break;
+    case 3:  snprintf(day, sizeof(day), "%02d.%02d", d, m); break;
+    default: snprintf(day, sizeof(day), "%02d/%02d", d, m); break;
+  }
+  if (room.tempText[0]) drawSignCloud(room.tempText, 30, 1);
+  if (room.humText[0]) drawSignCloud(room.humText, date ? 91 : 120, 0);
+  if (date) drawSignCloud(day, 147, 1);
+}
+
 void displayClockWithDino() {
   if (!dino_init_done) resetDinoAnimation();
 
@@ -414,6 +456,8 @@ void displayClockWithDino() {
     return;
   }
 
+  RoomReading room;
+  dino_signs = roomReading(11, room);
   updateDinoAnimation(&timeinfo);
 
   if (!time_overridden) syncDisplayedTime(&timeinfo);
@@ -422,7 +466,9 @@ void displayClockWithDino() {
   int gy = dinoTimeY();
 
   // Background: clouds drift behind everything
-  if (settings.dinoShowClouds) {
+  if (dino_signs) {
+    drawSignClouds(room, timeinfo);
+  } else if (settings.dinoShowClouds) {
     for (int i = 0; i < DINO_MAX_CLOUDS; i++) drawCloud(dino_clouds[i]);
   }
 
@@ -477,14 +523,14 @@ void displayClockWithDino() {
   }
 
   // Optional date row (top)
-  if (settings.dinoShowDate) {
+  if (settings.dinoShowDate && !dino_signs) {
     display.setTextSize(1);
     char dateStr[12];
     formatDate(dateStr, sizeof(dateStr), timeinfo);
     display.setCursor((SCREEN_WIDTH - 60) / 2, 4);
     display.print(dateStr);
   }
-  drawMeridiemIndicator(110, 4, displayed_is_pm);
+  drawMeridiemIndicator(110, dino_signs ? gy : 4, displayed_is_pm);
 
   if (!wifiConnected) drawNoWiFiIcon(0, 0);
 }

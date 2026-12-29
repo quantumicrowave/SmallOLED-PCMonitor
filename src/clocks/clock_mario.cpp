@@ -9,6 +9,7 @@
 #include "clocks.h"
 #include "clock_constants.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 
 // Forward declarations for helper functions used by Mario clock
 void drawTimeWithBounce();
@@ -76,6 +77,34 @@ static uint8_t marioGrowthTimer = 0;
 // Shell sliding state
 static float shellSlideSpeed = 0;
 
+// With the room readings on, the first digit he hits in a run knocks the top row
+// over: from the date to the readings and back. He comes out an extra time
+// halfway the minute for it, and leaves the digit as it was.
+#define MARIO_ROW_RUN_SECOND 26
+#define MARIO_ROW_KNOCK_MS 120   // the digit is on its way up
+#define MARIO_ROW_HOP_MS 550
+static bool marioRowOn = false;
+static bool marioRowReading = true;
+static bool marioRowKnocked = false;
+static unsigned long marioRowSince = 0;
+static bool marioRowRun = false;      // this run is the extra one
+static bool marioRowRunDone = false;  // this minute
+
+static void drawMarioRow(const char* date) {
+  RoomReading room;
+  marioRowOn = roomReading(0, room);
+  int hop = 0;
+  if (marioRowKnocked) {
+    long t = (long)(millis() - marioRowSince) - MARIO_ROW_KNOCK_MS;
+    if (t >= MARIO_ROW_HOP_MS) marioRowKnocked = false;
+    else if (t >= 0) hop = (int)lroundf(3 * sinf(t * PI / MARIO_ROW_HOP_MS));
+  }
+  // Until the digit gets there it is still the old text
+  bool reading = marioRowReading;
+  if (marioRowKnocked && millis() - marioRowSince < MARIO_ROW_KNOCK_MS) reading = !reading;
+  drawRow(marioRowOn && reading ? room.line : date, 4 - hop);
+}
+
 // ========== Draw Time With Bounce Effect ==========
 void drawTimeWithBounce() {
   display.setTextSize(3);
@@ -115,14 +144,11 @@ void displayClockWithMario() {
   maintainTimeOverride(&timeinfo, mario_state == MARIO_IDLE);
 
   // Date at top
-  display.setTextSize(1);
   char dateStr[12];
 
   formatDate(dateStr, sizeof(dateStr), timeinfo);
 
-  int date_x = (SCREEN_WIDTH - DATE_DISPLAY_WIDTH) / 2;
-  display.setCursor(date_x, 4);
-  display.print(dateStr);
+  drawMarioRow(dateStr);
   drawMeridiemIndicator(110, 4, displayed_is_pm);
 
   updateDigitBounce();
@@ -190,6 +216,20 @@ void updateMarioAnimation(struct tm* timeinfo) {
   if (current_minute != last_minute) {
     last_minute = current_minute;
     animation_triggered = false;
+    marioRowRunDone = false;
+  }
+
+  if (marioRowOn && !marioRowRunDone && mario_state == MARIO_IDLE &&
+      seconds >= MARIO_ROW_RUN_SECOND && seconds < MARIO_ROW_RUN_SECOND + 20) {
+    marioRowRunDone = marioRowRun = true;
+    num_targets = 1;
+    target_x_positions[0] = DIGIT_X[3] + 7;
+    target_digit_index[0] = 3;
+    current_target_index = 0;
+    mario_x = MARIO_START_X;
+    mario_state = MARIO_WALKING;
+    mario_facing_right = true;
+    digit_bounce_triggered = false;
   }
 
   // Abort any running encounter when minute-change time approaches
@@ -201,6 +241,7 @@ void updateMarioAnimation(struct tm* timeinfo) {
 
   if (seconds >= MARIO_ANIMATION_TRIGGER_SECOND && !animation_triggered && mario_state == MARIO_IDLE) {
     animation_triggered = true;
+    marioRowRun = false;
     calculateTargetDigits(displayed_hour, displayed_min, displayed_is_pm);
     if (num_targets > 0) {
       current_target_index = 0;
@@ -272,8 +313,14 @@ void updateMarioAnimation(struct tm* timeinfo) {
           triggerDigitBounce(target_digit_index[current_target_index]);
 
           // Update only the specific digit that Mario just hit
-          updateDisplayedTimeDigit(target_digit_index[current_target_index],
-                                   target_digit_values[current_target_index]);
+          if (!marioRowRun)
+            updateDisplayedTimeDigit(target_digit_index[current_target_index],
+                                     target_digit_values[current_target_index]);
+          if (marioRowOn && current_target_index == 0) {
+            marioRowReading = !marioRowReading;
+            marioRowKnocked = true;
+            marioRowSince = currentMillis;
+          }
 
           jump_velocity = MARIO_BOUNCE_VELOCITY;
         }

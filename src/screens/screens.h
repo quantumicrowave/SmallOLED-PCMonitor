@@ -1,8 +1,8 @@
 /*
  * SmallOLED-PCMonitor - Screen selection and sleep
  *
- * Decides what the panel shows: the clock the user picked, or one of the Home
- * Assistant screens - because something is printing or playing, or because a
+ * Decides what the panel shows: the clock the user picked, or the printer or
+ * player screen - because something is printing or playing, or because a
  * button asked for it. Also turns the panel off in night mode once the lights
  * are off.
  */
@@ -15,10 +15,10 @@
 // Call from loop() after haLoop()
 void screensLoop();
 
-// Style id of the screen to draw now (a clock style, or 30-32)
+// Style id of the screen to draw now (a clock style, or 31-32)
 uint8_t activeScreenStyle();
 
-// "clock", "room", "printer" or "media"
+// "clock", "printer" or "media"
 const char* activeScreenName();
 
 // One press of the button, wherever it comes from: wakes a dark panel,

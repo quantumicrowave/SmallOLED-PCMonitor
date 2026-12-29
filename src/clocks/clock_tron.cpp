@@ -13,6 +13,7 @@
 
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 #include "../display/display.h"
 #include <math.h>
 #include <string.h>
@@ -23,7 +24,7 @@ const int GX = 64, GY = 32, TRAIL = 96;
 const int BIKE_RADIUS = 3;
 const uint32_t STEP_MS = 80;
 const int digitX[4] = {14, 38, 74, 98};
-const int digitY = 20;
+int digitY = 20;                     // 9 with the room readings under the time
 const int dx[4] = {1, 0, -1, 0}, dy[4] = {0, 1, 0, -1};
 // a,b,c,d,e,f,g segments, with shared vertices for a continuous tracing route.
 const uint8_t masks[10] = {0x3F, 0x06, 0x5B, 0x4F, 0x66, 0x6D, 0x7D, 0x07, 0x7F, 0x6F};
@@ -51,13 +52,23 @@ int approachCount, approachIndex;
 uint32_t lastFrame, phaseStart;
 bool initialized;
 
+// Room readings, drawn on the arena floor in the same strokes as the time. The
+// cycles steer around them like around the digits.
+const int READING_Y = 43, READING_W = 5, READING_H = 4;  // H: half the height
+const uint32_t READING_DRAW_MS = 2600;
+char reading[12] = "";                // what is there now, empty: none
+int readingX, readingW;
+uint32_t readingSince;
+
 bool blocked(int x, int y) {
   if (x < 0 || x >= GX || y < 0 || y >= GY) return true;
   int px = x * 2, py = y * 2;
+  if (reading[0] && px >= readingX - 4 && px <= readingX + readingW + 3 &&
+      py >= READING_Y - 3 && py <= READING_Y + 2 * READING_H + 3) return true;
   for (int i = 0; i < 4; i++)
-    if (px >= digitX[i] - 2 && px <= digitX[i] + 14 && py >= 18 && py <= 46) return true;
+    if (px >= digitX[i] - 2 && px <= digitX[i] + 14 && py >= digitY - 2 && py <= digitY + 26) return true;
   // Keep the colon readable in the middle of the arena.
-  return px >= 62 && px <= 68 && py >= 26 && py <= 38;
+  return px >= 62 && px <= 68 && py >= digitY + 6 && py <= digitY + 18;
 }
 
 void clearTrail(int n) {
@@ -101,7 +112,7 @@ void spawn(int n, uint32_t now) {
   Bike& b = bikes[n];
   clearTrail(n);
   for (int attempt = 0; attempt < 128; attempt++) {
-    int x = 2 + random(60), y = random(2) ? 6 : 26;
+    int x = 2 + random(60), y = reading[0] ? (random(2) ? 2 : 29) : random(2) ? 6 : 26;
     if (blocked(x, y) || occupied[y][x]) continue;
     b.x = b.px = x; b.y = b.py = y; b.dir = n == 0 ? 0 : 2;
     b.dead = false; b.stepped = now; addTrail(n); return;
@@ -215,6 +226,9 @@ void traceGraph(int node) {
   }
 }
 
+// The lane above the digits, where a cycle comes from to draw one
+int topLane() { return digitY == 20 ? 14 : 4; }
+
 void beginChange(uint32_t now) {
   activeDigit = -1;
   for (int i = 0; i < 4; i++) if (shown[i] != target[i]) { activeDigit = i; break; }
@@ -232,17 +246,18 @@ void beginChange(uint32_t now) {
   approachCount = approachIndex = 0;
   // From below the clock, first use a clear vertical passage. All subsequent
   // approach points lie above the digits, followed by entry into the active one.
-  if (buildY > 46) {
-    const int lanes[5] = {6, 32, 56, 92, 122};
+  if (buildY > digitY + 26) {
+    // Between the digits, or around the readings when those are in the way
+    const int lanes[5] = {6, 122, 32, 56, 92};
     int lane = 0;
-    for (int i = 1; i < 5; i++) if (fabsf(lanes[i] - buildX) < fabsf(lanes[lane] - buildX)) lane = i;
+    for (int i = 1; i < (reading[0] ? 2 : 5); i++) if (fabsf(lanes[i] - buildX) < fabsf(lanes[lane] - buildX)) lane = i;
     approach[approachCount++] = {(uint8_t)lanes[lane], (uint8_t)buildY};
-    approach[approachCount++] = {(uint8_t)lanes[lane], 14};
-  } else if (buildY > 38 && buildX >= 62 && buildX <= 68) {
+    approach[approachCount++] = {(uint8_t)lanes[lane], (uint8_t)topLane()};
+  } else if (buildY > digitY + 18 && buildX >= 62 && buildX <= 68) {
     approach[approachCount++] = {56, (uint8_t)buildY};
-    approach[approachCount++] = {56, 14};
-  } else approach[approachCount++] = {(uint8_t)buildX, 14};
-  approach[approachCount++] = {(uint8_t)(digitX[activeDigit] + vx[start]), 14};
+    approach[approachCount++] = {56, (uint8_t)topLane()};
+  } else approach[approachCount++] = {(uint8_t)buildX, (uint8_t)topLane()};
+  approach[approachCount++] = {(uint8_t)(digitX[activeDigit] + vx[start]), (uint8_t)topLane()};
   approach[approachCount++] = {(uint8_t)(digitX[activeDigit] + vx[start]), (uint8_t)(digitY + vy[start])};
   phase = ERASE; phaseStart = now;
 }
@@ -290,9 +305,9 @@ void updateTrace(float dt, uint32_t now) {
       traceIndex++;
     }
     if (traceIndex == traceCount) { shown[activeDigit] = traceValue; phase = RETURN; phaseStart = now; }
-  } else if (phase == RETURN && moveBuilder(buildX, 14, distance)) {
+  } else if (phase == RETURN && moveBuilder(buildX, topLane(), distance)) {
     Bike& b = bikes[builder];
-    b.x = b.px = (int)buildX / 2; b.y = b.py = 7;
+    b.x = b.px = (int)buildX / 2; b.y = b.py = topLane() / 2;
     b.dir = builder == 0 ? 0 : 2; b.stepped = now;
     b.dead = occupied[b.y][b.x] != 0; b.crashed = now;
     if (!b.dead) addTrail(builder);
@@ -318,9 +333,92 @@ void drawDigits() {
     neonLine(digitX[activeDigit] + vx[a], digitY + vy[a], (int)buildX, (int)buildY);
   }
   if (shouldShowColon()) {
-    display.fillRect(64, 28, 2, 2, DISPLAY_WHITE);
-    display.fillRect(64, 36, 2, 2, DISPLAY_WHITE);
+    display.fillRect(64, digitY + 8, 2, 2, DISPLAY_WHITE);
+    display.fillRect(64, digitY + 16, 2, 2, DISPLAY_WHITE);
   }
+}
+
+// ---------- Room readings ----------
+
+int readingAdvance(char c) {
+  switch (c) {
+    case ' ': return 12;
+    case '.': return 5;
+    case DEGREE[0]: return 6;
+    default: return READING_W + 3;
+  }
+}
+
+// Draws the strokes of one character up to `ink` pixels and returns how many
+// it has in all. The pen stops at penX, penY.
+int readingStrokes(char c, int x, int ink, int& penX, int& penY) {
+  const int W = READING_W, H = READING_H, y = READING_Y;
+  struct Stroke { int8_t x0, y0, x1, y1; };
+  Stroke s[8];
+  int n = 0;
+  if (c >= '0' && c <= '9') {
+    for (int e = 0; e < 7; e++) {
+      if (!(masks[c - '0'] & (1 << e))) continue;
+      int a = ends[e][0], b = ends[e][1];
+      s[n++] = {(int8_t)(vx[a] ? W : 0), (int8_t)(vy[a] / 12 * H), (int8_t)(vx[b] ? W : 0), (int8_t)(vy[b] / 12 * H)};
+    }
+  } else if (c == '-') {
+    s[n++] = {0, (int8_t)H, (int8_t)W, (int8_t)H};
+  } else if (c == '.') {
+    s[n++] = {0, (int8_t)(2 * H), 1, (int8_t)(2 * H)};
+  } else if (c == DEGREE[0]) {
+    s[n++] = {0, 0, 2, 0}; s[n++] = {2, 0, 2, 2}; s[n++] = {2, 2, 0, 2}; s[n++] = {0, 2, 0, 0};
+  } else if (c == '%') {
+    s[n++] = {0, 0, 1, 0}; s[n++] = {1, 1, 0, 1};
+    s[n++] = {(int8_t)W, 0, 0, (int8_t)(2 * H)};
+    s[n++] = {(int8_t)(W - 1), (int8_t)(2 * H - 1), (int8_t)W, (int8_t)(2 * H - 1)};
+    s[n++] = {(int8_t)W, (int8_t)(2 * H), (int8_t)(W - 1), (int8_t)(2 * H)};
+  }
+  int total = 0;
+  for (int i = 0; i < n; i++) {
+    int len = max(abs(s[i].x1 - s[i].x0), abs(s[i].y1 - s[i].y0));
+    int left = ink - total;
+    total += len + 1;
+    if (left <= 0) continue;
+    float k = len ? min(1.0f, (left - 1) / (float)len) : 1;
+    penX = x + s[i].x0 + lroundf((s[i].x1 - s[i].x0) * k);
+    penY = y + s[i].y0 + lroundf((s[i].y1 - s[i].y0) * k);
+    display.drawLine(x + s[i].x0, y + s[i].y0, penX, penY, DISPLAY_WHITE);
+  }
+  return total;
+}
+
+void drawReading() {
+  if (!reading[0]) return;
+  // The grid would run through the figures
+  display.fillRect(readingX - 2, READING_Y - 1, readingW + 4, 2 * READING_H + 3, DISPLAY_BLACK);
+  uint32_t t = millis() - readingSince;
+  int ink = t >= READING_DRAW_MS ? 1000 : (int)(t * 180 / READING_DRAW_MS);
+  int x = readingX, penX = 0, penY = 0;
+  for (const char* c = reading; *c && ink > 0; c++) {
+    ink -= readingStrokes(*c, x, ink, penX, penY);
+    x += readingAdvance(*c);
+  }
+  if (ink <= 0) display.fillRect(penX - 1, penY - 1, 3, 3, DISPLAY_WHITE);  // still at it
+}
+
+void updateReading(uint32_t now) {
+  RoomReading room;
+  char s[12] = "";
+  if (roomReading(16, room))
+    snprintf(s, sizeof(s), "%s%s%s", room.tempText, room.tempText[0] && room.humText[0] ? " " : "", room.humText);
+  if (!strcmp(s, reading)) return;
+  bool moves = !s[0] != !reading[0];  // the time goes up or down for them
+  int w = -3;
+  for (const char* c = s; *c; c++) w += readingAdvance(*c);
+  strcpy(reading, s);
+  readingX = (SCREEN_WIDTH - w) / 2;
+  readingW = w;
+  readingSince = now;
+  if (!moves) return;
+  digitY = s[0] ? 9 : 20;
+  initialized = false;
+  time_overridden = false;
 }
 
 }  // namespace
@@ -344,6 +442,7 @@ void displayClockWithTron() {
   target[0] = hour / 10; target[1] = hour % 10;
   target[2] = minute / 10; target[3] = minute % 10;
   uint32_t now = millis();
+  updateReading(now);
   if (!initialized) {
     memset(bikes, 0, sizeof(bikes)); memset(occupied, 0, sizeof(occupied));
     for (int i = 0; i < 4; i++) shown[i] = target[i];
@@ -361,6 +460,7 @@ void displayClockWithTron() {
       for (int y = 8; y < SCREEN_HEIGHT - 2; y += 16) display.drawPixel(x, y, DISPLAY_WHITE);
   }
   if (settings.tronShowBorder) display.drawRect(0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, DISPLAY_WHITE);
+  drawReading();
   drawDuel();
   drawDigits();
   if (phase != DUEL) drawBike((int)buildX, (int)buildY, buildDir);

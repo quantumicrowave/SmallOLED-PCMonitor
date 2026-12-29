@@ -19,6 +19,7 @@
 #include "../weather/weather.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 #include <math.h>
 #include <string.h>
 
@@ -275,19 +276,69 @@ static int toUnit(float tempC) {
 }
 
 // Big temperature: size-3 digits plus a small degree circle and unit letter
-static void drawTemperature(int x, int y, float tempC) {
+static void drawTemperature(int x, int y, float tempC, bool narrow) {
   char buf[8];
   snprintf(buf, sizeof(buf), "%d", toUnit(tempC));
+  int size = narrow && strlen(buf) > 2 ? 2 : 3;
 
-  display.setTextSize(3);
-  display.setCursor(x, y);
+  display.setTextSize(size);
+  display.setCursor(x, y + (3 - size) * 4);
   display.print(buf);
 
-  int endX = x + strlen(buf) * 18;
+  int endX = x + strlen(buf) * 6 * size;
   display.drawCircle(endX + 2, y + 1, 2, DISPLAY_WHITE);
   display.setTextSize(1);
   display.setCursor(endX + 7, y);
   display.print(settings.weatherUseFahrenheit ? "F" : "C");
+}
+
+// ---------- Room readings ----------
+
+// A house at the right edge: outside is on the left, inside in here
+#define WHOUSE_X 91
+#define WHOUSE_W 35
+#define WHOUSE_Y 19
+static void drawHouse(const RoomReading& room) {
+  const int l = WHOUSE_X, r = WHOUSE_X + WHOUSE_W - 1, mid = WHOUSE_X + WHOUSE_W / 2, eaves = WHOUSE_Y + 11;
+  display.drawLine(l - 2, eaves, mid, WHOUSE_Y, DISPLAY_WHITE);
+  display.drawLine(mid, WHOUSE_Y, r + 2, eaves, DISPLAY_WHITE);
+  display.drawFastVLine(l, eaves, 21, DISPLAY_WHITE);
+  display.drawFastVLine(r, eaves, 21, DISPLAY_WHITE);
+  display.drawFastHLine(l, eaves + 20, WHOUSE_W, DISPLAY_WHITE);
+  const int cx = mid + 8;  // chimney
+  display.drawFastVLine(cx, WHOUSE_Y - 1, 6, DISPLAY_WHITE);
+  display.drawFastVLine(cx + 3, WHOUSE_Y - 1, 8, DISPLAY_WHITE);
+  display.drawFastHLine(cx, WHOUSE_Y - 1, 4, DISPLAY_WHITE);
+
+  bool both = room.tempText[0] && room.humText[0];
+  display.setTextSize(1);
+  if (room.tempText[0]) {
+    display.setCursor(mid + 1 - (int)strlen(room.tempText) * 3, eaves + (both ? 2 : 6));
+    display.print(room.tempText);
+  }
+  if (room.humText[0]) {
+    display.setCursor(mid + 1 - (int)strlen(room.humText) * 3, eaves + (both ? 11 : 6));
+    display.print(room.humText);
+  }
+
+  if (!settings.use24Hour) return;  // AM/PM is where the smoke would be
+  for (int i = 0; i < 3; i++) {
+    float up = fmodf(millis() / 320.0f + i * 4.6f, 14.0f);
+    int x = cx + 1 + (int)lroundf(1.8f * sinf(up * 0.6f)), y = WHOUSE_Y - 3 - (int)up;
+    if (y < 1) continue;
+    display.drawPixel(x, y, DISPLAY_WHITE);
+    if (up > 4) {
+      display.drawPixel(x + 1, y, DISPLAY_WHITE);
+      display.drawPixel(x, y - 1, DISPLAY_WHITE);
+    }
+  }
+}
+
+// For the narrow line of the forecast layouts, marked with a small house
+static void houseLine(const RoomReading& room, char out[12]) {
+  bool both = room.tempText[0] && room.humText[0];
+  int n = snprintf(out, 12, "\x7F%s%s%s", room.tempText, both ? " " : "", room.humText);
+  if (n > ROW_CHARS) snprintf(out, 12, "\x7F%.0f" DEGREE " %s", room.temp, room.humText);
 }
 
 static void printAt(int x, int y, const char* s, int size = 1) {
@@ -394,8 +445,15 @@ static void drawForecastLeft(const WeatherData& wx, const IconScene& scene, bool
   } else {
     printAt(26, 26, buf, 2);
   }
-  snprintf(buf, sizeof(buf), "\x18%d \x19%d", toUnit(wx.tempMaxC), toUnit(wx.tempMinC));
-  printAt(4, 55, buf);
+  RoomReading room;
+  if ((millis() / WDETAIL_SWAP_MS) % 2 && roomReading(WEATHER_STYLE_ID, room)) {
+    char line[12];
+    houseLine(room, line);
+    printAt(1, 55, line);
+  } else {
+    snprintf(buf, sizeof(buf), "\x18%d \x19%d", toUnit(wx.tempMaxC), toUnit(wx.tempMinC));
+    printAt(4, 55, buf);
+  }
   dottedVLine(63, 2, 60);
 }
 
@@ -595,8 +653,11 @@ void displayClockWithWeather() {
     return;
   }
 
-  drawWeatherIcon(WICON_X, WICON_Y, weatherIconFromCode(wx.weatherCode), scene);
-  drawTemperature(52, WICON_Y + 3, wx.tempC);
+  RoomReading room;
+  bool house = roomReading(WEATHER_STYLE_ID, room);
+  drawWeatherIcon(house ? 1 : WICON_X, WICON_Y, weatherIconFromCode(wx.weatherCode), scene);
+  drawTemperature(house ? 36 : 52, WICON_Y + 3, wx.tempC, house);
+  if (house) drawHouse(room);
 
   // --- Details row: high/low + humidity alternating with sun times ---
   char line[30];

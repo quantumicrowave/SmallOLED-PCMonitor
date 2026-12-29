@@ -10,6 +10,7 @@
 #include "clocks.h"
 #include "clock_constants.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 
 // ========== Forward Declarations ==========
 void fireSpaceLaser(int target_digit_idx);
@@ -312,6 +313,69 @@ SpaceFragment* findFreeSpaceFragment() {
   return nullptr;
 }
 
+// ---------- Shields ----------
+// The room readings, cut out of the shields above the ship. What flies through
+// them leaves holes that close again.
+#define SHIELD_Y 40
+#define SHIELD_H 11
+#define SHIELD_HEAL_MS 700
+#define SHIELD_HOLES 24
+
+struct ShieldHole {
+  int8_t x, y, w, h;
+  unsigned long until;
+};
+static ShieldHole shield_holes[SHIELD_HOLES];
+
+static void punchShield(int x, int y, int w, int h) {
+  int slot = 0;
+  for (int i = 0; i < SHIELD_HOLES; i++) {
+    ShieldHole& s = shield_holes[i];
+    if (s.x == x && s.y == y && s.w == w && s.h == h) {
+      slot = i;
+      break;
+    }
+    if ((long)(s.until - shield_holes[slot].until) < 0) slot = i;
+  }
+  shield_holes[slot] = {(int8_t)x, (int8_t)y, (int8_t)w, (int8_t)h, millis() + SHIELD_HEAL_MS};
+}
+
+static void drawShield(int cx, const char* s) {
+  int w = (int)strlen(s) * 6 + 5, x = cx - w / 2;
+  display.fillRect(x, SHIELD_Y, w, SHIELD_H, DISPLAY_WHITE);
+  for (int i = 0; i < 2; i++) {
+    display.drawFastHLine(x, SHIELD_Y + i, 2 - i, DISPLAY_BLACK);
+    display.drawFastHLine(x + w - 2 + i, SHIELD_Y + i, 2 - i, DISPLAY_BLACK);
+  }
+  display.setTextSize(1);
+  display.setTextColor(DISPLAY_BLACK);
+  display.setCursor(x + 3, SHIELD_Y + 2);
+  display.print(s);
+  display.setTextColor(DISPLAY_WHITE);
+}
+
+static void drawShields() {
+  RoomReading room;
+  if (!roomReading(3, room)) return;
+  if (space_laser.active) {
+    int top = max((int)(space_laser.y - space_laser.length), SHIELD_Y);
+    if (top < SHIELD_Y + SHIELD_H) punchShield((int)space_laser.x - 1, top, 4, SHIELD_Y + SHIELD_H - top);
+  }
+  for (int i = 0; i < MAX_SPACE_FRAGMENTS; i++) {
+    const SpaceFragment& f = space_fragments[i];
+    if (f.active && f.x >= 0 && f.x < SCREEN_WIDTH && f.y > SHIELD_Y - 2 && f.y < SHIELD_Y + SHIELD_H)
+      punchShield((int)f.x, (int)f.y, 2, 2);
+  }
+  if (room.tempText[0] && room.humText[0]) {
+    drawShield(35, room.tempText);
+    drawShield(93, room.humText);
+  } else {
+    drawShield(SCREEN_CENTER_X, room.line);
+  }
+  for (const ShieldHole& s : shield_holes)
+    if ((long)(s.until - millis()) > 0) display.fillRect(s.x, s.y, s.w, s.h, DISPLAY_BLACK);
+}
+
 // Main space animation update
 void updateSpaceAnimation(struct tm* timeinfo) {
   unsigned long currentMillis = millis();
@@ -421,6 +485,8 @@ void displayClockWithSpaceInvader() {
     display.setCursor(DIGIT_X[i], SPACE_TIME_Y);
     display.print(digits[i]);
   }
+
+  drawShields();
 
   // Render space character (ALWAYS visible - either patrolling or attacking)
   drawSpaceCharacter((int)space_x, (int)space_y, space_anim_frame);

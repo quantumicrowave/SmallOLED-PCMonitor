@@ -9,6 +9,7 @@
 #include "../display/display.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 
 // Fragment pool helper functions
 SpaceFragment* findFreePongFragment() {
@@ -419,6 +420,45 @@ bool checkDigitHoleCollision(int ballIndex, int digitIndex) {
 }
 
 // Update ball position and physics
+// With the room readings on, the ball flips the top row over, letter by letter
+// from where it hits: from the date to the readings and back.
+#define PONG_ROW_WAVE_MS 13   // per pixel
+#define PONG_ROW_HOP_MS 350
+static bool pongRowReading = true;
+static unsigned long pongRowSince = 0;
+static int pongRowHitX = SCREEN_WIDTH / 2;
+
+static void hitPongRow(int x) {
+  if (millis() - pongRowSince < ROW_SWAP_MS) return;
+  pongRowReading = !pongRowReading;
+  pongRowSince = millis();
+  pongRowHitX = x;
+}
+
+static void drawPongRow(const char* date) {
+  RoomReading room;
+  if (!roomReading(5, room)) {
+    drawRow(date, 4);
+    return;
+  }
+  // Both as wide as a date, so that they change in place
+  char reading[ROW_CHARS + 1];
+  int len = strlen(room.line);
+  memset(reading, ' ', ROW_CHARS);
+  memcpy(reading + (ROW_CHARS - len) / 2, room.line, len);
+  const char* now = pongRowReading ? reading : date;
+  const char* before = pongRowReading ? date : reading;
+  long since = millis() - pongRowSince;
+  int x0 = (SCREEN_WIDTH - ROW_CHARS * 6) / 2;
+  display.setTextSize(1);
+  for (int i = 0; i < ROW_CHARS; i++) {
+    long t = since - abs(pongRowHitX - (x0 + i * 6 + 2)) * PONG_ROW_WAVE_MS;
+    int hop = t >= 0 && t < PONG_ROW_HOP_MS ? (int)lroundf(3 * sinf(t * PI / PONG_ROW_HOP_MS)) : 0;
+    display.setCursor(x0 + i * 6, 4 - hop);
+    display.print(t >= 0 ? now[i] : before[i]);
+  }
+}
+
 void updatePongBall(int ballIndex) {
   if (pong_balls[ballIndex].state == PONG_BALL_SPAWNING) {
     if (millis() - pong_balls[ballIndex].spawn_timer >= BALL_SPAWN_DELAY) {
@@ -479,6 +519,7 @@ void updatePongBall(int ballIndex) {
     ball_py = PONG_PLAY_AREA_TOP;
     pong_balls[ballIndex].y = ball_py * 16;
     pong_balls[ballIndex].vy = abs(pong_balls[ballIndex].vy);  // Force downward
+    hitPongRow(ball_px);
   }
 
   // Bottom paddle collision (bounce up)
@@ -1084,11 +1125,9 @@ void displayClockWithPong() {
   // RENDERING ORDER (back to front):
 
   // 1. Date at top (textSize 1)
-  display.setTextSize(1);
   char dateStr[12];
   formatDate(dateStr, sizeof(dateStr), timeinfo);
-  display.setCursor((SCREEN_WIDTH - 60) / 2, 4);
-  display.print(dateStr);
+  drawPongRow(dateStr);
   drawMeridiemIndicator(110, 4, displayed_is_pm);
 
   // 2. Digits (with transitions and bounce)

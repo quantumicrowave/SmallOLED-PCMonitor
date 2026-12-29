@@ -22,6 +22,7 @@
 #include "../display/display.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 #include <string.h>
 
 #define LIFE_MAX_COLS 64
@@ -91,6 +92,11 @@ static bool life_triggered = false;
 static bool life_init_done = false;
 
 // ========== Layout ==========
+// The row next to the time holds the date, the room readings, or both in turn
+static bool life_reading = false;
+static RowChange life_row;
+static bool lifeRowShown() { return settings.lifeShowDate || life_reading; }
+
 static void lifeComputeLayout() {
   bool smallCells = settings.lifeSmallClock || settings.lifeSmallCells;
   if (smallCells) { L.cell = 2; L.cols = 64; L.rows = 32; L.ox = 0; }
@@ -100,11 +106,11 @@ static void lifeComputeLayout() {
   if (!settings.lifeSmallClock) {
     L.fs = 3;
     for (int i = 0; i < 5; i++) L.digitX[i] = DIGIT_X[i];
-    L.digitY = settings.lifeShowDate ? 18 : 21;
+    L.digitY = lifeRowShown() ? 18 : 21;
     L.dateY = 4;
     L.merX = 110;
     L.merY = 4;
-    L.key = smallCells * 2 + settings.lifeShowDate;
+    L.key = smallCells * 2 + lifeRowShown();
     return;
   }
 
@@ -121,7 +127,7 @@ static void lifeComputeLayout() {
       L.dateY = L.digitY - gap - LIFE_DATE_H;
       break;
     default: {  // centre the time + date block
-      int block = settings.lifeShowDate ? digitH + gap + LIFE_DATE_H : digitH;
+      int block = lifeRowShown() ? digitH + gap + LIFE_DATE_H : digitH;
       L.digitY = ((SCREEN_HEIGHT - block) / 2) & ~1;
       L.dateY = L.digitY + digitH + gap;
       break;
@@ -129,7 +135,7 @@ static void lifeComputeLayout() {
   }
   L.merX = L.digitX[4] + 5 * L.fs + 3;
   L.merY = L.digitY + 3;
-  L.key = 4 + 2 * settings.lifeClockPos + settings.lifeShowDate;
+  L.key = 4 + 2 * settings.lifeClockPos + lifeRowShown();
 }
 
 // ========== Helpers ==========
@@ -185,7 +191,7 @@ static void lifeBuildMask() {
     if (life_phase == LIFE_DISSOLVE && lifeIsChangeSlot(i)) continue;
     lifeBlockPixels(L.digitX[i], L.digitY, 5 * L.fs, 7 * L.fs);
   }
-  if (settings.lifeShowDate) lifeBlockPixels(L.dateX, L.dateY, LIFE_DATE_W, LIFE_DATE_H);
+  if (lifeRowShown()) lifeBlockPixels(L.dateX, L.dateY, LIFE_DATE_W, LIFE_DATE_H);
   if (!settings.use24Hour) lifeBlockPixels(L.merX, L.merY, 12, 8);
   if (!wifiConnected) lifeBlockPixels(0, 0, 8, 8);
 }
@@ -500,6 +506,15 @@ static void updateLifeAnimation(struct tm *timeinfo) {
   }
 }
 
+// Part of a row that drifts apart joins the colony below it
+static void lifeSowUnderRow() {
+  int r = lifeRowAt(L.dateY + LIFE_DATE_H) + 2;
+  int c0 = lifeColAt(L.dateX), c1 = lifeColAt(L.dateX + LIFE_DATE_W);
+  for (int k = 0; k < 2; k++, r++)
+    for (int c = c0; c < c1 && r < L.rows; c++)
+      if (!life_blocked[r][c] && random(0, 3) == 0) life_cells[r][c] = 1;
+}
+
 // ========== Drawing ==========
 static void drawLifeDigit(int x, int y, uint8_t value) {
   for (int c = 0; c < 5; c++)
@@ -513,6 +528,8 @@ void displayClockWithLife() {
 
   // Switching size or position from the web UI changes the grid geometry, so
   // the colony and any in-flight change have to start over.
+  RoomReading room;
+  life_reading = roomReading(18, room);
   uint8_t prevKey = L.key;
   lifeComputeLayout();
   if (L.key != prevKey) {
@@ -532,6 +549,16 @@ void displayClockWithLife() {
 
   if (!time_overridden) syncDisplayedTime(&timeinfo);
   maintainTimeOverride(&timeinfo, life_phase == LIFE_IDLE);
+
+  // First, because its effect uses the place where it stands as scratch space
+  if (lifeRowShown()) {
+    char dateStr[12];
+    formatDate(dateStr, sizeof(dateStr), timeinfo);
+    if (!life_reading) drawRow(dateStr, L.dateY);
+    else if (drawRowScattering(life_row, settings.lifeShowDate && !readingsTurn(timeinfo) ? dateStr : room.line,
+                               L.dateY))
+      lifeSowUnderRow();
+  }
 
   int dot = L.cell - 1;
   for (int r = 0; r < L.rows; r++)
@@ -563,13 +590,6 @@ void displayClockWithLife() {
     }
   }
 
-  if (settings.lifeShowDate) {
-    display.setTextSize(1);
-    char dateStr[12];
-    formatDate(dateStr, sizeof(dateStr), timeinfo);
-    display.setCursor(L.dateX, L.dateY);
-    display.print(dateStr);
-  }
   drawMeridiemIndicator(L.merX, L.merY, displayed_is_pm);
 
   if (!wifiConnected) drawNoWiFiIcon(0, 0);

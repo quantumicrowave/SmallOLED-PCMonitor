@@ -34,9 +34,6 @@ static bool printing = false;
 static bool printDone = false;
 static unsigned long printDoneAt = 0;
 
-static bool idleRoom = false;  // with nothing else to show: room instead of clock
-static unsigned long idleSince = 0;
-
 static bool windowOpen = false;
 static unsigned long windowOpenedAt = 0;
 static bool asleep = false;
@@ -76,18 +73,6 @@ bool mediaPlaying() { return playing; }
 
 // ---------- Night mode: off while the lights are off ----------
 
-static void watchIdle() {
-  if (settings.idleScreen != 2) {
-    idleRoom = settings.idleScreen == 1;
-    return;
-  }
-  if (millis() - idleSince < settings.idleSeconds * 1000UL) return;
-  // Let a clock finish its minute change, but not forever
-  if (!idleRoom && time_overridden && millis() - time_override_start < 45000) return;
-  idleRoom = !idleRoom;
-  idleSince = millis();
-}
-
 bool sleepWindowOpen() { return windowOpen; }
 bool sleepActive() { return asleep; }
 
@@ -117,7 +102,6 @@ static void watchSleep() {
 static bool screenAvailable(uint8_t screen) {
   switch (screen) {
     case SCREEN_CLOCK: return true;
-    case HA_STYLE_ID: return haRoomConfigured();
     case PRINTER_STYLE_ID: return haPrinterConfigured();
     case MEDIA_STYLE_ID: return haMediaConfigured();
   }
@@ -131,7 +115,7 @@ static uint8_t currentScreen() {
   if (p && m) m = (millis() / SCREEN_SHARE_MS) % 2;
   if (m) return MEDIA_STYLE_ID;
   if (p) return PRINTER_STYLE_ID;
-  return idleRoom && haRoomConfigured() ? HA_STYLE_ID : SCREEN_CLOCK;
+  return SCREEN_CLOCK;
 }
 
 uint8_t activeScreenStyle() {
@@ -141,7 +125,6 @@ uint8_t activeScreenStyle() {
 
 const char* activeScreenName() {
   switch (activeScreenStyle()) {
-    case HA_STYLE_ID: return "room";
     case PRINTER_STYLE_ID: return "printer";
     case MEDIA_STYLE_ID: return "media";
     default: return "clock";
@@ -155,7 +138,7 @@ static void holdScreen(uint8_t screen) {
 }
 
 static void nextScreen() {
-  static const uint8_t ORDER[] = {SCREEN_CLOCK, HA_STYLE_ID, PRINTER_STYLE_ID, MEDIA_STYLE_ID};
+  static const uint8_t ORDER[] = {SCREEN_CLOCK, PRINTER_STYLE_ID, MEDIA_STYLE_ID};
   const uint8_t count = sizeof(ORDER);
   uint8_t shown = currentScreen(), at = 0;
   while (at < count && ORDER[at] != shown) at++;
@@ -184,8 +167,7 @@ void pressScreenButton() {
 
 bool selectScreen(const char* name) {
   static const struct { const char* name; uint8_t screen; } NAMES[] = {
-      {"clock", SCREEN_CLOCK}, {"room", HA_STYLE_ID},
-      {"printer", PRINTER_STYLE_ID}, {"media", MEDIA_STYLE_ID}};
+      {"clock", SCREEN_CLOCK}, {"printer", PRINTER_STYLE_ID}, {"media", MEDIA_STYLE_ID}};
   if (!strcmp(name, "auto")) {
     manualScreen = -1;
     nextDisplayUpdate = 0;
@@ -202,7 +184,6 @@ bool selectScreen(const char* name) {
 void screensLoop() {
   watchPrinter();
   watchMedia();
-  watchIdle();
   watchSleep();
   if (manualScreen >= 0 && millis() - manualSince >= settings.screenHold * 1000UL) manualScreen = -1;
 }

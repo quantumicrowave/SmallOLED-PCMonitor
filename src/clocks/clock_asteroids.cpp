@@ -23,6 +23,7 @@
 #include "../display/display.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 
 #include <math.h>
 
@@ -623,6 +624,84 @@ static void drawAstShards() {
   }
 }
 
+// ---------- Room readings: written on two big rocks ----------
+// One lane above the time and one below it; both below it with the date shown.
+#define AST_SIGN_VERTS 11
+#define AST_SIGN_WRAP 24          // pixels beyond either edge
+#define AST_SIGN_JOLT_MS 400
+
+struct AstSign {
+  float x;
+  unsigned long hitAt;            // 0: not lately
+};
+static AstSign ast_signs[2] = {{40, 0}, {0, 0}};
+static unsigned long ast_signs_drawn = 0;
+static bool ast_signs_shown = false;
+
+static void drawAstSign(AstSign &s, const char *text, int y, int shape) {
+  // Radius of each corner in percent, two different rocks
+  static const uint8_t BUMPS[2][AST_SIGN_VERTS] = {
+    {104, 93, 100, 91, 103, 96, 102, 90, 99, 105, 94},
+    {94, 103, 92, 105, 97, 90, 103, 98, 104, 92, 100}};
+  float rx = strlen(text) * 3 + 6, ry = 9.5f;
+  float cx = s.x, cy = y;
+  if (s.hitAt) {
+    long t = millis() - s.hitAt;
+    if (t < AST_SIGN_JOLT_MS) cx += 2.5f * sinf(t * 0.05f) * (1 - t / (float)AST_SIGN_JOLT_MS);
+    else s.hitAt = 0;
+  }
+  // Rocks and ship pass behind it
+  for (int dy = -8; dy <= 8; dy++) {
+    int half = (int)(rx * 0.95f * sqrtf(1 - dy * dy / 81.0f));
+    display.drawFastHLine((int)cx - half, (int)cy + dy, 2 * half + 1, DISPLAY_BLACK);
+  }
+  float tilt = 0.1f * sinf(millis() / 900.0f + shape * 2);
+  int px = 0, py = 0;
+  for (int v = 0; v <= AST_SIGN_VERTS; v++) {
+    float a = tilt + TWO_PI * (v % AST_SIGN_VERTS) / AST_SIGN_VERTS;
+    float k = BUMPS[shape][v % AST_SIGN_VERTS] / 100.0f;
+    int x = (int)lroundf(cx + cosf(a) * rx * k), yy = (int)lroundf(cy + sinf(a) * ry * k);
+    if (v) display.drawLine(px, py, x, yy, DISPLAY_WHITE);
+    px = x;
+    py = yy;
+  }
+  display.setTextSize(1);
+  display.setTextWrap(false);
+  display.setCursor((int)lroundf(cx) - (int)strlen(text) * 3 + 1, (int)cy - 3);
+  display.print(text);
+  display.setTextWrap(true);
+
+  // A stray shot at a small rock ends here
+  if (ast_bullet_active && ast_bullet_rock >= 0) {
+    float dx = (ast_bullet_x - cx) / rx, dy = (ast_bullet_y - cy) / ry;
+    if (dx * dx + dy * dy < 1) {
+      ast_bullet_active = false;
+      astSpawnBurst(ast_bullet_x, ast_bullet_y, 4, 0.8f);
+      s.hitAt = millis();
+    }
+  }
+}
+
+static void drawAstSigns() {
+  RoomReading room;
+  unsigned long now = millis();
+  float dt = min((now - ast_signs_drawn) / 1000.0f, 0.1f);
+  ast_signs_drawn = now;
+  ast_signs_shown = roomReading(10, room);
+  if (!ast_signs_shown) return;
+  float step = 6.0f * settings.asteroidsRockSpeed / 10.0f * dt;
+  const float loop = SCREEN_WIDTH + 2 * AST_SIGN_WRAP;
+  bool sameLane = settings.asteroidsShowDate;
+  ast_signs[0].x += step;
+  if (ast_signs[0].x > SCREEN_WIDTH + AST_SIGN_WRAP) ast_signs[0].x -= loop;
+  // Half a loop apart, so that one of them is always in view
+  ast_signs[1].x = sameLane ? ast_signs[0].x + loop / 2 : loop / 2 - 2 * AST_SIGN_WRAP - ast_signs[0].x;
+  if (ast_signs[1].x > SCREEN_WIDTH + AST_SIGN_WRAP) ast_signs[1].x -= loop;
+  if (ast_signs[1].x < -AST_SIGN_WRAP) ast_signs[1].x += loop;
+  if (room.tempText[0]) drawAstSign(ast_signs[0], room.tempText, sameLane ? 52 : 10, 0);
+  if (room.humText[0]) drawAstSign(ast_signs[1], room.humText, sameLane ? 52 : 53, 1);
+}
+
 void displayClockWithAsteroids() {
   if (!ast_init_done) resetAsteroidsAnimation();
 
@@ -648,6 +727,7 @@ void displayClockWithAsteroids() {
   }
   drawAstShards();
   drawAstShip();
+  drawAstSigns();
 
   // Time digits (size 3). Mask each visible digit's box so the space layer
   // reads as flying *behind* the time, then print the glyph. The digit
@@ -697,7 +777,8 @@ void displayClockWithAsteroids() {
     display.setCursor(dateX, 4);
     display.print(dateStr);
   }
-  drawMeridiemIndicator(110, 4, displayed_is_pm);
+  // Out of the way of the rock above the time
+  drawMeridiemIndicator(110, ast_signs_shown ? gy : 4, displayed_is_pm);
 
   if (!wifiConnected) drawNoWiFiIcon(0, 0);
 }

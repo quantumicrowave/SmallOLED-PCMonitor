@@ -8,6 +8,7 @@
 #include "../display/display.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 
 // ========== Pac-Man Digit X positions ==========
 // Pac-Man clock uses different spacing (wider gaps for pellet layout)
@@ -152,6 +153,42 @@ static const PathStep eatingPaths[10][50] = {
    {255,255}}
 };
 
+// ========== Room readings ==========
+// They take the place of the pellets on the patrol line: eaten one by one, and
+// each grows back once he has gone, first as a pellet.
+#define PACMAN_TEXT_MAX 12
+#define PACMAN_TEXT_PITCH 9
+#define PACMAN_TEXT_REACH 7
+#define PACMAN_TEXT_PELLET_MS 350
+#define PACMAN_TEXT_BACK_MS 1000
+static unsigned long pacman_text_eaten[PACMAN_TEXT_MAX];
+
+static bool drawPacmanReading() {
+  RoomReading room;
+  if (!roomReading(6, room)) return false;
+  char text[PACMAN_TEXT_MAX + 1];
+  bool both = room.tempText[0] && room.humText[0];
+  snprintf(text, sizeof(text), "%s%.1s%s%s", room.tempText, room.tempText[0] ? &room.unit : "",
+           both ? ".." : "", room.humText);
+  int gapAt = both ? strlen(room.tempText) + 1 : -2;
+  int n = strlen(text), x0 = (SCREEN_WIDTH - n * PACMAN_TEXT_PITCH) / 2 + PACMAN_TEXT_PITCH / 2;
+  bool inLane = pacman_y > PACMAN_PATROL_Y - 8;
+  display.setTextSize(1);
+  for (int i = 0; i < n; i++) {
+    int x = x0 + i * PACMAN_TEXT_PITCH;
+    if (inLane && fabsf(pacman_x - x) < PACMAN_TEXT_REACH) pacman_text_eaten[i] = millis();
+    unsigned long since = pacman_text_eaten[i] ? millis() - pacman_text_eaten[i] : PACMAN_TEXT_BACK_MS;
+    if (since < PACMAN_TEXT_PELLET_MS) continue;
+    if (since < PACMAN_TEXT_BACK_MS || i == gapAt || i == gapAt + 1) {
+      display.fillCircle(x, PACMAN_PATROL_Y, PELLET_SIZE, DISPLAY_WHITE);
+    } else {
+      display.setCursor(x - 2, PACMAN_PATROL_Y - 3);
+      display.print(text[i]);
+    }
+  }
+  return true;
+}
+
 // ========== Pac-Man Clock Implementation ==========
 
 void displayClockWithPacman() {
@@ -251,8 +288,8 @@ void displayClockWithPacman() {
     }
   }
 
-  // Draw patrol pellets
-  drawPellets();
+  // Draw patrol pellets, or the readings in their place
+  if (!drawPacmanReading()) drawPellets();
 
   // Draw Pac-Man
   drawPacman((int)pacman_x, (int)pacman_y, pacman_direction, pacman_mouth_frame);

@@ -155,9 +155,10 @@ bool getTimeWithTimeout(struct tm *timeinfo, unsigned long timeout_ms) {
 // Selectable clock styles, in the order the button walks them. Ids match
 // AnimatedPixelClock so a style ported later keeps the same number on both
 // devices; 4 is a legacy alias for 3 and 12, 13, 15 and 17 are that project's
-// styles we have not ported, so neither appears here. The Home
-// Assistant screens (30 to 32) are not clocks: screens.cpp decides about them.
-const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19};
+// styles we have not ported, so neither appears here. 30 is the
+// room temperature and humidity. The printer and player screens (31 and 32) are
+// not clocks: screens.cpp decides about them.
+const uint8_t CLOCK_STYLES[] = {0, 1, 2, 3, 5, 6, 7, 8, 9, 10, 11, 14, 16, 18, 19, HA_STYLE_ID};
 const uint8_t CLOCK_STYLE_COUNT = sizeof(CLOCK_STYLES) / sizeof(CLOCK_STYLES[0]);
 
 bool isValidClockStyle(uint8_t id) {
@@ -166,9 +167,10 @@ bool isValidClockStyle(uint8_t id) {
   return false;
 }
 
-// Weather needs a location before it can show anything, so the button and the
-// rotation skip it until then.
+// Weather needs a location before it can show anything and Room its sensors, so
+// the button and the rotation skip them until then.
 bool clockStyleReady(uint8_t id) {
+  if (id == HA_STYLE_ID) return haRoomConfigured();
   return id != WEATHER_STYLE_ID || weatherConfigured();
 }
 
@@ -213,10 +215,10 @@ void pollTouchTaps() {
 }
 #endif
 
-// Every style except Standard (1), Large (2) and Home Assistant moves between
+// Every style except Standard (1), Large (2) and Room moves between
 // minute changes.
 static bool isAnimatedClockStyle(uint8_t style) {
-  return isValidClockStyle(style) && style != 1 && style != 2;
+  return isValidClockStyle(style) && style != 1 && style != 2 && style != HA_STYLE_ID;
 }
 
 static void displayUpdateScreen() {
@@ -241,7 +243,7 @@ int getOptimalRefreshRate() {
   // Auto mode - boost while an animation is in motion
   if (settings.boostAnimationRefresh && style == settings.clockStyle && isAnimationActive()) return 60;
   // 20 Hz keeps character movement smooth; static clocks (Standard, Large,
-  // Home Assistant) only need to follow the colon
+  // Room) only need to follow the colon
   return isAnimatedClockStyle(style) ? 20 : 2;
 }
 
@@ -324,6 +326,7 @@ void cycleClockScreens() {
         case 16: displayClockWithTron(); break;
         case 18: displayClockWithLife(); break;
         case 19: displayClockWithDragonBall(); break;
+        case HA_STYLE_ID: displayClockWithHomeAssistant(); break;
     }
 }
 

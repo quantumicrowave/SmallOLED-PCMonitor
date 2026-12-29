@@ -33,6 +33,7 @@
 #include "../display/display.h"
 #include "clocks.h"
 #include "clock_globals.h"
+#include "room_reading.h"
 #include <math.h>
 #include <string.h>
 
@@ -1569,7 +1570,7 @@ static void updateDragonBallAnimation(struct tm *timeinfo) {
     if (!dbBeginChanges()) time_overridden = false;
   }
 
-  int idx = db_num_changes ? db_change_idx[db_cur] : 0;
+  int idx = db_cur < db_num_changes ? db_change_idx[db_cur] : 0;  // past the last one while that forms
   bool first = db_cur == 0;
 
   switch (db_phase) {
@@ -2091,6 +2092,78 @@ static void dbDrawGokuIdle(int gx) {
   }
 }
 
+// ---------- Scouter: the room readings, taken from Goku ----------
+// Locks on to him while he has the ground to himself. In a fight, a transformation
+// or the like it loses him, and measures again afterwards.
+#define DB_SCOUTER_COUNT 1.1f     // seconds until the numbers have settled
+#define DB_SCOUTER_W 30
+static float db_scouter_x = -1;   // centre, follows him; -1: not locked on
+static float db_scouter_t = 0;
+static int db_scouter_side = 1;
+static unsigned long db_scouter_drawn = 0;
+
+static bool dbScouterSees() {
+  if (db_phase == DB_IDLE)
+    return db_idle != IDLE_FIGHT && db_idle != IDLE_GENKI && db_idle != IDLE_SHENRON && db_idle != IDLE_NIMBUS;
+  return db_phase == DB_BLINK || db_phase == DB_RUN || db_phase == DB_FORM;
+}
+
+static void dbDrawScouter() {
+  RoomReading room;
+  unsigned long now = millis();
+  float dt = fminf((now - db_scouter_drawn) / 1000.0f, 0.1f);
+  db_scouter_drawn = now;
+  if (!roomReading(19, room) || !dbScouterSees()) {
+    db_scouter_x = -1;
+    return;
+  }
+  float target = db_x + DB_SIDE_W / 2.0f;
+  if (db_scouter_x < 0) {
+    db_scouter_x = target;
+    db_scouter_t = 0;
+    db_scouter_side = target > SCREEN_WIDTH / 2 ? -1 : 1;
+  }
+  db_scouter_x += (target - db_scouter_x) * fminf(1.0f, dt * 7);
+  db_scouter_t += dt;
+
+  int x = (int)lroundf(db_scouter_x), l = x - 13, r = x + 13, t = 33, b = DB_GROUND_Y - 2;
+  // Where the readings fit; only changes sides when it has to
+  if (db_scouter_side > 0 && r + 7 + DB_SCOUTER_W > SCREEN_WIDTH) db_scouter_side = -1;
+  if (db_scouter_side < 0 && l - 7 - DB_SCOUTER_W < 0) db_scouter_side = 1;
+
+  for (int i = 0; i < 2; i++) {
+    int cx = i ? r - 4 : l;
+    display.drawFastHLine(cx, t, 5, DISPLAY_WHITE);
+    display.drawFastHLine(cx, b, 5, DISPLAY_WHITE);
+    display.drawFastVLine(i ? r : l, t, 5, DISPLAY_WHITE);
+    display.drawFastVLine(i ? r : l, b - 4, 5, DISPLAY_WHITE);
+  }
+  // Closing in on the value, and blinking until it has
+  float k = fminf(1.0f, db_scouter_t / DB_SCOUTER_COUNT);
+  char temp[12] = "", hum[8] = "";
+  if (room.tempText[0])
+    snprintf(temp, sizeof(temp), strchr(room.tempText, '.') ? "%.1f" DEGREE : "%.0f" DEGREE, room.temp * k);
+  if (room.humText[0]) snprintf(hum, sizeof(hum), "%.0f%%", room.humidity * k);
+  bool left = db_scouter_side < 0;
+  int edge = left ? l - 7 : r + 7;
+  // The pointer runs between the two; beside a number it would look like a minus
+  if (k >= 1 || ((int)(db_scouter_t * 12) & 1) == 0) {
+    int len = 4 + DB_SCOUTER_W;
+    display.drawFastHLine(left ? l - 1 - len : r + 2, 48, len, DISPLAY_WHITE);
+  }
+  display.setTextSize(1);
+  display.setTextWrap(false);
+  if (temp[0]) {
+    display.setCursor(left ? edge - (int)strlen(temp) * 6 + 1 : edge, 40);
+    display.print(temp);
+  }
+  if (hum[0]) {
+    display.setCursor(left ? edge - (int)strlen(hum) * 6 + 1 : edge, 50);
+    display.print(hum);
+  }
+  display.setTextWrap(true);
+}
+
 void displayClockWithDragonBall() {
   if (!db_init_done) resetDragonBallAnimation();
 
@@ -2210,6 +2283,8 @@ void displayClockWithDragonBall() {
       dbDrawAura(1.2f * (1.0f - db_phase_t / 0.9f));
       break;
   }
+
+  dbDrawScouter();
 
   if (db_ball_x >= 0) dbDrawDragonBall(db_ball_x, DB_GROUND_Y - 3, 2);
   if (db_pips_t > 0) {
