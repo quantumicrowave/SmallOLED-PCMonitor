@@ -12,6 +12,7 @@
 #include "../display/display.h"
 #include "../homeassistant/ha_parse.h"
 #include "../homeassistant/homeassistant.h"
+#include "../mqtt/mqtt.h"
 
 // With a print and music at once the two screens take turns
 #define SCREEN_SHARE_MS 15000UL
@@ -25,7 +26,8 @@
 // Stands for "the clock the user picked" among the style ids
 #define SCREEN_CLOCK 255
 
-static int manualScreen = -1;  // -1: automatic
+static int pinnedScreen = -1;  // chosen in Home Assistant, until it chooses again; -1: automatic
+static int manualScreen = -1;  // chosen with the button, for a while; -1: none
 static unsigned long manualSince = 0;
 
 static bool playing = false;
@@ -74,9 +76,14 @@ bool mediaPlaying() { return playing; }
 // ---------- Night mode: off while the lights are off ----------
 
 bool sleepWindowOpen() { return windowOpen; }
-bool sleepActive() { return asleep; }
+// Looked up instead of kept, so that it holds from the first moment after a start
+bool sleepActive() { return mqttConfigured() ? !settings.displayOn : asleep; }
 
 static void watchSleep() {
+  if (mqttConfigured()) {
+    windowOpen = asleep = false;
+    return;
+  }
   struct tm t;
   bool open = settings.nightEnabled && peekLocalTime(&t) &&
               haInWindow(t.tm_hour * 60 + t.tm_min, settings.nightStart, settings.nightEnd);
@@ -97,6 +104,26 @@ static void watchSleep() {
   refreshDisplayBrightnessNow();
 }
 
+// ---------- On and off ----------
+
+bool displaySwitchedOn() {
+  return !isDisplayForcedOff() && settings.displayBrightness && (settings.displayOn || !mqttConfigured());
+}
+
+void switchDisplay(bool on) {
+  if (!mqttConfigured()) {
+    setDisplayForcedOff(!on);
+    return;
+  }
+  settings.displayOn = on;
+  mqttSaveSoon();
+#if TOUCH_BUTTON_ENABLED
+  endTemporaryDisplayWake();
+#endif
+  setDisplayForcedOff(false);  // applies what was just set
+  nextDisplayUpdate = 0;
+}
+
 // ---------- Screen choice ----------
 
 static bool screenAvailable(uint8_t screen) {
@@ -110,6 +137,7 @@ static bool screenAvailable(uint8_t screen) {
 
 static uint8_t currentScreen() {
   if (manualScreen >= 0 && screenAvailable(manualScreen)) return manualScreen;
+  if (pinnedScreen >= 0 && screenAvailable(pinnedScreen)) return pinnedScreen;
   bool p = settings.printerAuto && printerBusy();
   bool m = settings.mediaAuto && mediaPlaying();
   if (p && m) m = (millis() / SCREEN_SHARE_MS) % 2;
@@ -165,9 +193,10 @@ void pressScreenButton() {
   }
 }
 
+static const struct { const char* name; uint8_t screen; } NAMES[] = {
+    {"clock", SCREEN_CLOCK}, {"printer", PRINTER_STYLE_ID}, {"media", MEDIA_STYLE_ID}};
+
 bool selectScreen(const char* name) {
-  static const struct { const char* name; uint8_t screen; } NAMES[] = {
-      {"clock", SCREEN_CLOCK}, {"printer", PRINTER_STYLE_ID}, {"media", MEDIA_STYLE_ID}};
   if (!strcmp(name, "auto")) {
     manualScreen = -1;
     nextDisplayUpdate = 0;
@@ -179,6 +208,19 @@ bool selectScreen(const char* name) {
     return true;
   }
   return false;
+}
+
+void pinScreen(const char* name) {
+  pinnedScreen = manualScreen = -1;
+  for (const auto& n : NAMES)
+    if (!strcmp(name, n.name)) pinnedScreen = n.screen;
+  nextDisplayUpdate = 0;
+}
+
+const char* pinnedScreenName() {
+  for (const auto& n : NAMES)
+    if (pinnedScreen == n.screen) return n.name;
+  return "auto";
 }
 
 void screensLoop() {

@@ -38,6 +38,8 @@ bool updateSkipped();
 
 // Check now (call from loop())
 void updateCheckNow();
+// Install the version that is available, whatever the hour
+void updateInstallNow();
 
 // Tells the bootloader to keep this firmware. Happens by itself after a minute
 // on the network; call it before any restart that is meant to happen.

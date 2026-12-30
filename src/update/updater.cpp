@@ -169,7 +169,10 @@ static void startTask(bool installing) {
     taskBusy = false;
 }
 
+static bool installNow = false;
+
 void updateCheckNow() { nextCheck = millis(); }
+void updateInstallNow() { installNow = true; }
 
 void updateLoop() {
   static bool loaded = false;
@@ -186,6 +189,12 @@ void updateLoop() {
   bool online = WiFi.status() == WL_CONNECTED;
   if ((online && now > CONFIRM_MS) || now > CONFIRM_OFFLINE_MS) updateConfirm();
   if (taskBusy || !online) return;
+
+  if (installNow) {
+    installNow = false;
+    if (state == UPDATE_AVAILABLE) startTask(true);
+    if (taskBusy) return;
+  }
 
   if ((long)(now - nextCheck) >= 0) {
     nextCheck = now + CHECK_INTERVAL_MS;

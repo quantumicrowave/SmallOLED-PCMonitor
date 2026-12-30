@@ -15,6 +15,8 @@ This is a fork of [Keralots/SmallOLED-PCMonitor](https://github.com/Keralots/Sma
 
 **Night mode** (Display page) dims the display during the hours you set while a light is on, and turns it off once all the lights you list are off.
 
+**MQTT** (Home Assistant page) puts the display in Home Assistant as a device, and replaces night mode: automations decide when the panel is on and how bright, and it reacts at once. See [MQTT](#mqtt).
+
 ## Setup
 
 1. In Home Assistant open your profile, **Security**, and create a **long-lived access token**. It carries all rights of its user, so a separate user without admin rights is a good idea.
@@ -30,6 +32,38 @@ Only plain `http` on the local network is supported, so the token crosses your n
 | Printer | 10 s |
 | Media player | 4 s |
 | Lights | 5 s, at night only |
+
+## MQTT
+
+With an MQTT broker the display becomes a device in Home Assistant. You need the **MQTT** integration and a broker, usually the **Mosquitto broker** add-on. On the device's **Home Assistant** page enter the broker's address (with the add-on that is Home Assistant's own) and a user and password; the add-on accepts any Home Assistant user. The device then appears by itself, without any YAML:
+
+| Entity | What it does |
+|---|---|
+| Light, named after the device | Switches the panel and sets its brightness. The state survives a restart and a broker that is down |
+| **Clock face** | The clock style, or the custom rotation |
+| **Screen** | Automatic, or keeps the clock, printer or player up until you choose again. A press of the button still goes first, for the hold time |
+| **Next screen** | The same as a press of the button. With the light off it lights the panel for ten seconds |
+| **Firmware** | Shows and installs new versions |
+
+Night mode is out of use while MQTT is set up. This automation turns the display off the way night mode did, without the delay:
+
+```yaml
+alias: Display off at night when the bedroom light is off
+triggers:
+  - trigger: state
+    entity_id: light.bedroom
+    to: ["on", "off"]
+  - trigger: time
+    at: ["23:00:00", "07:00:00"]
+actions:
+  - action: >-
+      light.turn_{{ 'off' if is_state('light.bedroom', 'off')
+      and (now().hour >= 23 or now().hour < 7) else 'on' }}
+    target:
+      entity_id: light.smalloled
+```
+
+Being a light, the display also goes off with everything in its area. Leave it out of any light group that decides whether it should be on. Clearing the broker address removes the device from Home Assistant and brings night mode back. Only unencrypted MQTT is supported.
 
 ## Button
 
@@ -69,7 +103,7 @@ To publish a version, raise `FIRMWARE_VERSION` in `src/config/config.h`, commit,
 | `/api/display/on`, `/api/display/off` | Display power |
 | `/api/display/brightness?value=0-100` | Brightness |
 | `/api/update` | Installed and newest version, and the state of the last check |
-| `/api/status` | State as JSON, including `screen`, `sleepHours` (night mode is on now), `sleeping` (off because the lights are) and the connection state of each group |
+| `/api/status` | State as JSON, including `screen`, `sleepHours` (night mode is on now), `sleeping` (off because the lights are, or because Home Assistant switched it off), `mqttStatus` and the connection state of each group |
 
 All are GET requests without a login, for use on your own network. The other clock style ids are those of the original.
 

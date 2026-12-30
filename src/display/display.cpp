@@ -9,6 +9,7 @@
 #include "../config/config.h"
 #include "../config/settings.h"
 #include "../homeassistant/ha_parse.h"
+#include "../mqtt/mqtt.h"
 #include "../screens/screens.h"
 #include <time.h>
 
@@ -106,7 +107,7 @@ static bool resolveScheduledBrightness(uint8_t &targetBrightness,
     return true;
   }
 
-  if (!settings.nightEnabled) {
+  if (!settings.nightEnabled || mqttConfigured()) {
     return true;
   }
 
@@ -403,6 +404,10 @@ bool handleTemporaryDisplayWake() {
   applyBrightnessLevel(wakeBrightness);
   Serial.println("Touch button: temporary display wake active");
   return true;
+}
+
+void endTemporaryDisplayWake() {
+  temporaryWakeActive = false;
 }
 
 void updateTemporaryDisplayWake() {

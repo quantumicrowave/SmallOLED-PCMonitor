@@ -17,6 +17,7 @@
 #include "../weather/weather.h"
 #include "../homeassistant/homeassistant.h"
 #include "../homeassistant/ha_parse.h"
+#include "../mqtt/mqtt.h"
 #include "../screens/screens.h"
 #include "../update/updater.h"
 #include "web_pages.h"
@@ -57,6 +58,11 @@ static String clockValue(uint16_t minutes) {
  char s[8];
  snprintf(s, sizeof(s), "%02d:%02d", minutes / 60 % 24, minutes % 60);
  return s;
+}
+
+static String mqttAddress() {
+ if (!settings.mqtt.host[0]) return "";
+ return String(settings.mqtt.host) + ":" + String(settings.mqtt.port);
 }
 
 static String haAddress() {
@@ -213,6 +219,8 @@ void handleStatus() {
  doc["haPrinterStatus"] = haPrinterConfigured() ? HA_STATUS[getHaPrinter().status] : "not_configured";
  doc["haMediaStatus"] = haMediaConfigured() ? HA_STATUS[getHaMedia().status] : "not_configured";
  doc["haLightsStatus"] = haLightsReady(settings.ha) ? HA_STATUS[getHaLights().status] : "not_configured";
+ static const char* const MQTT_STATUS[] = {"waiting", "ok", "no_connection", "bad_login"};  // by MqttStatus
+ doc["mqttStatus"] = mqttConfigured() ? MQTT_STATUS[mqttStatus()] : "not_configured";
  doc["screen"] = activeScreenName();
  doc["sleepHours"] = sleepWindowOpen();
  doc["sleeping"] = sleepActive();
@@ -228,14 +236,14 @@ void handleStatus() {
 
 // GET /api/display/on - turn the panel back on (restore normal/scheduled brightness)
 void handleDisplayOn() {
- setDisplayForcedOff(false);
+ switchDisplay(true);
  server.sendHeader("Access-Control-Allow-Origin", "*");
  server.send(200, "application/json", "{\"success\":true,\"displayOn\":true}");
 }
 
 // GET /api/display/off - hold the panel off (suppresses scheduled brightness re-applies)
 void handleDisplayOff() {
- setDisplayForcedOff(true);
+ switchDisplay(false);
  server.sendHeader("Access-Control-Allow-Origin", "*");
  server.send(200, "application/json", "{\"success\":true,\"displayOn\":false}");
 }
@@ -713,6 +721,9 @@ static bool resolvePlaceholder(const char* n, String& out) {
   if (!strcmp(n, "CHK_NIGHTENABLED")) { out = settings.nightEnabled ? "checked" : ""; return true; }
   if (!strcmp(n, "V_NIGHTSTART")) { out = clockValue(settings.nightStart); return true; }
   if (!strcmp(n, "V_NIGHTEND")) { out = clockValue(settings.nightEnd); return true; }
+  if (!strcmp(n, "V_MQTTADDRESS")) { out = mqttAddress(); return true; }
+  if (!strcmp(n, "V_MQTTUSER")) { out = settings.mqtt.user; return true; }
+  if (!strcmp(n, "P_MQTTPASS")) { out = settings.mqtt.password[0] ? "Saved - leave empty to keep it" : ""; return true; }
   if (!strcmp(n, "P_HATOKEN")) { out = settings.ha.token[0] ? "Saved - leave empty to keep it" : "Paste the token here"; return true; }
   if (!strcmp(n, "V_WEATHERLAT")) { out = weatherConfigured() ? String(settings.weatherLat, 4) : String(""); return true; }
   if (!strcmp(n, "V_WEATHERLON")) { out = weatherConfigured() ? String(settings.weatherLon, 4) : String(""); return true; }
@@ -1027,6 +1038,15 @@ void handleSave() {
  return;
  }
  }
+ MqttConfig mqtt = settings.mqtt;
+ if (server.hasArg("mqttAddress")) {
+ const char* err = mqttUpdateConfig(mqtt, server.arg("mqttAddress").c_str(), server.arg("mqttUser").c_str(),
+                                    server.arg("mqttPassword").c_str());
+ if (err) {
+ server.send(400, "application/json", String("{\"success\":false,\"message\":\"") + err + "\"}");
+ return;
+ }
+ }
  if (server.hasArg("cycleConfig")) {
  String cycle = server.arg("cycleConfig");
  CycleEntry checkedCycle[CYCLE_COUNT];
@@ -1318,6 +1338,11 @@ void handleSave() {
  settings.ha = ha;
  haSettingsChanged();
  }
+ if (memcmp(&mqtt, &settings.mqtt, sizeof(mqtt))) {
+ settings.mqtt = mqtt;
+ mqttSettingsChanged();
+ }
+ mqttAnnounce();  // the device name or the screens on offer may be different
  if (server.hasArg("haUrl")) {  // the checkboxes below are on the same page
  settings.updateAuto = server.hasArg("updateAuto");
  settings.printerAuto = server.hasArg("printerAuto");
@@ -1549,6 +1574,8 @@ void handleExportConfig() {
  json += "\"haPrinterEntity\":\"" + String(settings.ha.printerEntity) + "\",";
  json += "\"haMediaEntity\":\"" + String(settings.ha.mediaEntity) + "\",";
  json += "\"haLightEntities\":\"" + String(settings.ha.lightEntities) + "\",";
+ json += "\"mqttAddress\":\"" + mqttAddress() + "\",";  // without the password, like the token
+ json += "\"mqttUser\":\"" + String(settings.mqtt.user) + "\",";
  json += "\"updateAuto\":" + String(settings.updateAuto ? "true" : "false") + ",";
  json += "\"readingStyles\":" + String(settings.readingStyles) + ",";
  json += "\"printerAuto\":" + String(settings.printerAuto ? "true" : "false") + ",";
@@ -1658,6 +1685,21 @@ void handleImportConfig() {
  if (strcmp(host, ha.host) || port != ha.port) ha.token[0] = '\0';
  err = haUpdateConfig(ha, {url, doc["haToken"], doc["haTempEntity"], doc["haHumEntity"],
                            doc["haPrinterEntity"], doc["haMediaEntity"], doc["haLightEntities"]});
+ }
+ if (err) {
+ server.send(400, "application/json", String("{\"success\":false,\"message\":\"") + err + "\"}");
+ return;
+ }
+ }
+
+ MqttConfig mqtt = settings.mqtt;
+ if (doc["mqttAddress"].is<const char*>()) {
+ char host[sizeof(mqtt.host)];
+ uint16_t port;
+ const char* err = mqttParseAddress(doc["mqttAddress"], host, sizeof(host), &port);
+ if (!err) {
+ if (strcmp(host, mqtt.host) || port != mqtt.port) mqtt.password[0] = '\0';
+ err = mqttUpdateConfig(mqtt, doc["mqttAddress"], doc["mqttUser"], doc["mqttPassword"]);
  }
  if (err) {
  server.send(400, "application/json", String("{\"success\":false,\"message\":\"") + err + "\"}");
@@ -1796,6 +1838,11 @@ void handleImportConfig() {
  settings.ha = ha;
  haSettingsChanged();
  }
+ if (memcmp(&mqtt, &settings.mqtt, sizeof(mqtt))) {
+ settings.mqtt = mqtt;
+ mqttSettingsChanged();
+ }
+ mqttAnnounce();  // the device name or the screens on offer may be different
  settings.updateAuto = doc["updateAuto"] | settings.updateAuto;
  settings.printerAuto = doc["printerAuto"] | settings.printerAuto;
  settings.mediaAuto = doc["mediaAuto"] | settings.mediaAuto;

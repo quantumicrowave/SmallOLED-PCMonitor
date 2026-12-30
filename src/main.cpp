@@ -102,6 +102,7 @@ int getOptimalRefreshRate();
 #include "web/web.h"
 #include "weather/weather.h"
 #include "homeassistant/homeassistant.h"
+#include "mqtt/mqtt.h"
 #include "screens/screens.h"
 #include "update/updater.h"
 
@@ -465,6 +466,7 @@ void loop() {
     weatherLoop();
     haLoop();
   }
+  mqttLoop();
   screensLoop();
 
 #if TOUCH_BUTTON_ENABLED

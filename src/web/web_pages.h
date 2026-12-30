@@ -762,6 +762,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
 
           <div class="card">
             <h2 class="card-title">Brightness</h2>
+            <p class="field-hint" id="brightMqttNote" style="margin:0 0 16px;display:none">Set with the light in Home Assistant.</p>
             <div class="field">
               <label class="field-label" for="displayBrightness">Daytime brightness</label>
               <div class="range-row">
@@ -780,6 +781,8 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
 
           <div class="card">
             <h2 class="card-title">Night mode <span class="tag" id="haLightsTag"></span></h2>
+            <p class="field-hint" id="nightMqttNote" style="margin:0;display:none">Not in use while MQTT is set up: the display is a light in Home Assistant then, and your automations decide when it is on and how bright. These settings come back when the MQTT address is cleared on the Home Assistant page.</p>
+            <div id="nightCard">
             <label class="check-row standalone">
               <input type="checkbox" name="nightEnabled" id="nightEnabled" %CHK_NIGHTENABLED%>
               <span class="check-box" aria-hidden="true"></span>
@@ -810,6 +813,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
                 <p class="field-hint">Separate several with commas, or use a light group. Leave empty to only dim. Needs the connection on the Home Assistant page.</p>
               </div>
             </div>
+            </div>
           </div>
 
           %TOUCH_PIN_CARD%
@@ -819,7 +823,7 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
         <section class="page" data-page="ha">
           <div class="page-header">
             <h1 class="page-h1">Home Assistant</h1>
-            <p class="page-lede">Room sensors, a 3D printer and a media player, read from your own Home Assistant. Leave out what you do not use. The lights for night mode are on the Display page.</p>
+            <p class="page-lede">Room sensors, a 3D printer and a media player, read from your own Home Assistant. Leave out what you do not use. MQTT does the reverse and puts the display in Home Assistant.</p>
           </div>
 
           <div class="card">
@@ -835,6 +839,27 @@ static const char PAGE_HTML[] PROGMEM = R"PAGE(<!doctype html>
               <p class="field-hint">In Home Assistant: your profile, Security, Long-lived access tokens. A separate user without admin rights limits what the token can do. It is not shown again or included in exports, and has to be entered again if the address changes. Clearing the address deletes it.</p>
             </div>
             <p class="field-hint">Entity ids for the cards below are listed in Home Assistant under Developer tools, States.</p>
+          </div>
+
+          <div class="card">
+            <h2 class="card-title">MQTT <span class="tag" id="mqttTag"></span></h2>
+            <p class="field-hint" style="margin:0 0 16px">Adds the display to Home Assistant as a device: a light that switches and dims the panel, the clock face, the screen, a next screen button and firmware updates. It takes the place of night mode. Needs the MQTT integration and a broker, such as the Mosquitto add-on.</p>
+            <div class="field">
+              <label class="field-label" for="mqttAddress">Broker address</label>
+              <input type="text" name="mqttAddress" id="mqttAddress" maxlength="80" placeholder="192.168.1.10" autocapitalize="off" spellcheck="false" value="%V_MQTTADDRESS%">
+              <p class="field-hint">With the add-on, the address of Home Assistant itself. Port 1883 if you leave it out; encrypted connections are not supported. Clear it to stop using MQTT.</p>
+            </div>
+            <div class="grid-2">
+              <div class="field" style="margin-bottom:0">
+                <label class="field-label" for="mqttUser">User</label>
+                <input type="text" name="mqttUser" id="mqttUser" maxlength="64" autocapitalize="off" spellcheck="false" autocomplete="off" value="%V_MQTTUSER%">
+              </div>
+              <div class="field" style="margin-bottom:0">
+                <label class="field-label" for="mqttPassword">Password</label>
+                <input type="password" name="mqttPassword" id="mqttPassword" maxlength="64" placeholder="%P_MQTTPASS%" autocomplete="new-password">
+              </div>
+            </div>
+            <p class="field-hint">The add-on accepts any Home Assistant user; a separate one is best. The password is not shown again or included in exports, and has to be entered again if the address changes.</p>
           </div>
 
           <div class="card">
@@ -1190,7 +1215,7 @@ drawCycle();
 if (clockStyle) clockStyle.addEventListener('change', drawCycle);
 }
 $('#haNextBtn').addEventListener('click', function () { fetch('/api/screen/next').then(refreshHa).catch(function () {}); });
-var HA_TEXT = { not_configured: 'not set up', waiting: 'waiting', ok: 'connected', no_connection: 'no connection', bad_token: 'token rejected', unknown_entity: 'entity not found', bad_reply: 'bad reply' };
+var HA_TEXT = { not_configured: 'not set up', waiting: 'waiting', ok: 'connected', no_connection: 'no connection', bad_token: 'token rejected', unknown_entity: 'entity not found', bad_reply: 'bad reply', bad_login: 'login refused' };
 function refreshHa() {
 if (!$('.page.active[data-page="ha"], .page.active[data-page="display"]')) return;
 fetch('/api/status').then(function (r) { return r.json(); }).then(function (d) {
@@ -1199,9 +1224,16 @@ var t = HA_TEXT[x[1]] || '';
 if (x[0] === 'Lights' && x[1] === 'waiting' && !d.sleepHours) t = 'checked at night';
 $('#ha' + x[0] + 'Tag').textContent = t;
 });
+var mqtt = d.mqttStatus !== 'not_configured';
+$('#mqttTag').textContent = HA_TEXT[d.mqttStatus] || '';
+toggle($('#nightCard'), !mqtt); toggle($('#nightMqttNote'), mqtt);
+if (mqtt) $('#haLightsTag').textContent = 'replaced by MQTT';
+// Not sent along when it is disabled: it would undo what Home Assistant has set since
+var br = $('#displayBrightness'); br.disabled = mqtt; toggle(br.closest('.field'), !mqtt); toggle($('#brightMqttNote'), mqtt);
 }).catch(function () {});
 }
 setInterval(refreshHa, 3000);
+refreshHa();
 var wgBtn = $('#weatherGeoBtn');
 if (wgBtn) wgBtn.addEventListener('click', function () {
 var q = $('#weatherCity').value.trim(); if (!q) return;

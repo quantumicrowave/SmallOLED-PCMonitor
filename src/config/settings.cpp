@@ -379,6 +379,12 @@ void loadSettings() {
   preferences.getString("haPrinter", settings.ha.printerEntity, sizeof(settings.ha.printerEntity));
   preferences.getString("haMedia", settings.ha.mediaEntity, sizeof(settings.ha.mediaEntity));
   preferences.getString("haLights", settings.ha.lightEntities, sizeof(settings.ha.lightEntities));
+  settings.mqtt = {};
+  preferences.getString("mqttHost", settings.mqtt.host, sizeof(settings.mqtt.host));
+  settings.mqtt.port = preferences.getUShort("mqttPort", MQTT_DEFAULT_PORT);
+  preferences.getString("mqttUser", settings.mqtt.user, sizeof(settings.mqtt.user));
+  preferences.getString("mqttPass", settings.mqtt.password, sizeof(settings.mqtt.password));
+  settings.displayOn = preferences.getBool("dispOn", true);
   settings.printerAuto = preferences.getBool("printerAuto", true);
   settings.mediaAuto = preferences.getBool("mediaAuto", true);
   settings.buttonStyles = preferences.getBool("buttonStyles", false);
@@ -456,6 +462,13 @@ void loadSettings() {
 void saveClockStyle() {
   preferences.begin("pcmonitor", false);
   preferences.putInt("clockStyle", settings.clockStyle);
+  preferences.end();
+}
+
+void saveDisplayState() {
+  preferences.begin("pcmonitor", false);
+  preferences.putUChar("brightness", settings.displayBrightness);
+  preferences.putBool("dispOn", settings.displayOn);
   preferences.end();
 }
 
@@ -560,6 +573,11 @@ void saveSettings() {
   preferences.putString("haPrinter", settings.ha.printerEntity);
   preferences.putString("haMedia", settings.ha.mediaEntity);
   preferences.putString("haLights", settings.ha.lightEntities);
+  preferences.putString("mqttHost", settings.mqtt.host);
+  preferences.putUShort("mqttPort", settings.mqtt.port);
+  preferences.putString("mqttUser", settings.mqtt.user);
+  preferences.putString("mqttPass", settings.mqtt.password);
+  preferences.putBool("dispOn", settings.displayOn);
   preferences.putUInt("readings", settings.readingStyles);
   preferences.putBool("printerAuto", settings.printerAuto);
   preferences.putBool("mediaAuto", settings.mediaAuto);

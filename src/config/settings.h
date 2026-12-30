@@ -18,6 +18,7 @@ void saveSettings();
 
 // Persist single items without the ~220 ms full rewrite
 void saveClockStyle();
+void saveDisplayState();  // on or off, and brightness
 // Up to 2.3.3 the room readings were a screen beside the clock: 1 instead of it,
 // 2 in turn with it. Turns that into the clock style or rotation that does the same.
 void setStyleFromIdleScreen(int idleScreen, int seconds);

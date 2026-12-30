@@ -11,9 +11,10 @@
 #include <Arduino.h>
 #include "user_config.h"
 #include "../homeassistant/ha_config.h"
+#include "../mqtt/mqtt_config.h"
 
 // ========== Version ==========
-#define FIRMWARE_VERSION "2.4.1"
+#define FIRMWARE_VERSION "2.5.0"
 
 // ========== Settings Structure ========== 
 struct Settings {
@@ -35,9 +36,11 @@ struct Settings {
   bool boostAnimationRefresh;  // Enable 40 Hz boost during animations
   uint8_t displayBrightness;   // Display brightness 0-255 (default: 255)
 
+  bool displayOn;               // Switched on; only means something with MQTT, see screens.cpp
   bool updateAuto;              // Install new versions from GitHub at night
 
-  // Night mode: dimmed during these hours, off once all lights in ha.lightEntities are off
+  // Night mode: dimmed during these hours, off once all lights in ha.lightEntities
+  // are off. Not in use while an MQTT broker is set up.
   bool nightEnabled;
   uint16_t nightStart;          // Minutes since midnight
   uint16_t nightEnd;            // Same as nightStart: never
@@ -154,6 +157,7 @@ struct Settings {
 
   // Home Assistant: a clock style (30) and the printer and player screens (31, 32)
   HaConfig ha;
+  MqttConfig mqtt;
   uint32_t readingStyles;       // Bit n: clock style n shows the room readings too
   bool printerAuto;             // Show the printer screen while something prints
   bool mediaAuto;               // Show the media screen while something plays

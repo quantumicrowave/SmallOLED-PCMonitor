@@ -79,6 +79,7 @@ void setDisplayBrightnessPercent(uint8_t percent);
 #if TOUCH_BUTTON_ENABLED
 bool handleTemporaryDisplayWake();
 void updateTemporaryDisplayWake();
+void endTemporaryDisplayWake();
 #endif
 
 #endif // DISPLAY_H
